@@ -1,0 +1,4155 @@
+<!DOCTYPE html>
+<!-- Стабільна робоча версія: каса + медкарти + прийоми. База для подальшого доопрацювання. -->
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ветеринарна клініка — Робоче місце (v1.0 стабільна)</title>
+  <!-- Бібліотека для читання Excel (.xlsx, .xls, .csv) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f2f5;
+      color: #222;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    header {
+      background: #2c5f2d;
+      color: white;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      position: relative;
+    }
+    header h1 { font-size: 20px; font-weight: 600; }
+    nav button {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.4);
+      color: white;
+      padding: 6px 14px;
+      margin-right: 8px;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    nav button.active, nav button:hover {
+      background: rgba(255,255,255,0.2);
+    }
+    .container {
+      max-width: 1100px;
+      margin: 20px auto;
+      padding: 0 15px;
+    }
+    .panel {
+      background: white;
+      border-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      padding: 20px;
+      margin-bottom: 20px;
+      display: none;
+    }
+    .panel.active { display: block; }
+    h2 { font-size: 18px; margin-bottom: 15px; color: #2c5f2d; }
+    h3 { font-size: 16px; margin: 15px 0 10px; color: #333; }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input, select, textarea {
+      padding: 7px 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    input[type="text"], input[type="tel"], input[type="email"], input[type="date"], input[type="number"] {
+      width: 200px;
+    }
+    textarea { width: 100%; min-height: 60px; resize: vertical; }
+    button {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-primary { background: #2c5f2d; color: white; }
+    .btn-primary:hover { background: #234a24; }
+    .btn-secondary { background: #e0e0e0; color: #333; }
+    .btn-secondary:hover { background: #d0d0d0; }
+    .btn-danger { background: #c0392b; color: white; }
+    .btn-danger:hover { background: #a93226; }
+    .btn-small { padding: 4px 10px; font-size: 13px; }
+    .btn-print { background: #1565c0; color: white; }
+    .btn-print:hover { background: #0d47a1; }
+    .btn-success { background: #27ae60; color: white; }
+    .btn-success:hover { background: #219150; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    tr:hover { background: #f9f9f9; }
+    .clickable { cursor: pointer; color: #2c5f2d; }
+    .clickable:hover { text-decoration: underline; }
+    .form-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 3px; }
+    .form-group label { font-size: 13px; color: #555; }
+    .card {
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      padding: 15px;
+      margin-bottom: 12px;
+      background: #fafafa;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .muted { color: #777; font-size: 13px; }
+    .empty { color: #999; font-style: italic; padding: 20px 0; }
+    .back-btn { margin-bottom: 15px; }
+    .record {
+      border-left: 4px solid #2c5f2d;
+      padding: 10px 15px;
+      margin-bottom: 10px;
+      background: #f8faf8;
+    }
+    .record-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+    .badge {
+      display: inline-block;
+      background: #e8f0e8;
+      color: #2c5f2d;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 12px;
+    }
+    .badge-paid { background: #e8f8f5; color: #117a65; font-weight: bold; }
+    .badge-unpaid { background: #fdebd0; color: #b9770e; font-weight: bold; }
+    .badge-debt { background: #fadbd8; color: #78281f; font-weight: bold; }
+    .hidden { display: none !important; }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal {
+      background: white;
+      border-radius: 6px;
+      padding: 20px;
+      width: 480px;
+      max-width: 95%;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal.modal-large {
+      width: 900px;
+      max-width: 96%;
+      max-height: 94vh;
+      padding: 24px 28px;
+    }
+    .modal.modal-large textarea {
+      min-height: 120px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    .modal.modal-large textarea.tall {
+      min-height: 200px;
+    }
+    .modal h3 { margin-top: 0; }
+    .modal-actions {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .day-nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+    tr.visit-priyom { background: #e8f5e9; }
+    tr.visit-uzd { background: #e3f2fd; }
+    tr.visit-analizy { background: #fff8e1; }
+    tr.visit-hirurgiya { background: #fce4ec; }
+    tr.visit-vaktsynatsiya { background: #f3e5f5; }
+    tr.visit-insha { background: #f5f5f5; }
+    .legend-dot {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .day-nav strong {
+      font-size: 17px;
+      min-width: 180px;
+      text-align: center;
+    }
+    /* Backup menu */
+    .backup-menu {
+      position: absolute;
+      right: 18px;
+      top: 54px;
+      width: 320px;
+      background: #fff;
+      color: #222;
+      border-radius: 8px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.18);
+      padding: 12px;
+      z-index: 250;
+    }
+    .backup-menu h4 { margin-bottom:8px; color:#1565c0; font-size:15px; }
+    .backup-menu p { font-size:13px; color:#444; margin-bottom:10px; }
+    .backup-row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+    .backup-note { font-size:12px; color:#666; margin-top:6px; }
+
+    /* Фінансові підсумки (картки) */
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .summary-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 18px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .summary-card .title { font-size: 13px; color: #5d756e; margin-bottom: 4px; }
+    .summary-card .value { font-size: 22px; font-weight: 700; color: var(--green-dark); }
+
+    /* Друк */
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 20px;
+      }
+      header, nav, .toolbar, .back-btn, button { display: none !important; }
+    }
+    /* Оновлений інтерфейс */
+    :root { --green:#176b5a; --green-dark:#0e4d41; --mint:#e9f7f2; --ink:#17332d; --line:#dce9e5; --surface:#fff; }
+    body { background: linear-gradient(135deg, #f3faf7 0%, #f5f7fb 55%, #edf8f5 100%); color:var(--ink); }
+    header { background: linear-gradient(115deg, #0e4d41, #176b5a 58%, #25846f); padding:14px max(20px, calc((100vw - 1260px)/2)); gap:28px; box-shadow:0 3px 16px rgba(12,67,55,.18); position:sticky; top:0; z-index:20; }
+    header h1 { letter-spacing:.1px; white-space:nowrap; }
+    nav { display:flex; gap:5px; flex-wrap:wrap; }
+    nav button { margin:0; border-color:rgba(255,255,255,.2); border-radius:999px; transition:background .18s, transform .18s; }
+    nav button.active, nav button:hover { background:rgba(255,255,255,.2); transform:translateY(-1px); }
+    .container { max-width:1260px; margin:26px auto; }
+    .panel { border:1px solid rgba(220,233,229,.9); border-radius:14px; box-shadow:0 12px 32px rgba(24,74,62,.08); padding:24px; }
+    h2 { color:var(--green-dark); font-size:21px; }
+    input, select, textarea { border-color:#c8ddd6; background:#fff; transition:border-color .16s, box-shadow .16s; }
+    input:focus, select:focus, textarea:focus, button:focus-visible { outline:none; border-color:#21806c; box-shadow:0 0 0 3px rgba(33,128,108,.18); }
+    button { transition:transform .15s, box-shadow .15s, background .15s; }
+    button:hover { transform:translateY(-1px); }
+    .btn-primary { background:var(--green); box-shadow:0 2px 5px rgba(23,107,90,.18); }
+    .btn-primary:hover { background:var(--green-dark); }
+    .btn-secondary { background:#edf3f1; color:#274a42; }
+    .btn-secondary:hover { background:#dcebe6; }
+    .btn-danger { background:#c74d47; }
+    .btn-print { background:#286fb4; }
+    th { background:#eff7f4; color:#34554d; border-color:var(--line); }
+    th, td { border-color:var(--line); }
+    tr:hover { background:#f4fbf8; }
+    #all-records-body tr.record-openable { cursor:pointer; }
+    #all-records-body tr.record-openable td:first-child { color:var(--green-dark); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+    tr.animal-openable { cursor:pointer; }
+    tr.animal-openable:hover, .animal-card-openable:hover { box-shadow:0 0 0 2px rgba(33,128,108,.18); }
+    .animal-card-openable { cursor:pointer; transition:box-shadow .15s; }
+    .patient-path { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:-3px 0 14px; color:#5d756e; font-size:13px; }
+    .patient-path button { padding:3px 7px; background:transparent; color:var(--green-dark); border:0; text-decoration:underline; text-underline-offset:3px; }
+    .patient-path .path-current { color:#344e47; font-weight:700; text-decoration:none; cursor:default; }
+    .patient-switcher { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:0 0 16px; padding:10px 12px; background:#f5faf8; border:1px solid var(--line); border-radius:10px; }
+    .patient-switcher span { font-size:13px; color:#5d756e; margin-right:2px; }
+    .patient-switcher button { padding:5px 9px; background:#fff; border:1px solid #c8ddd6; color:#31574e; }
+    .patient-switcher button.active { background:var(--green); color:#fff; border-color:var(--green); }
+    .card { border-color:var(--line); background:#fbfefd; border-radius:10px; }
+    .record { border-left-color:#25846f; background:#f7fcfa; border-radius:0 9px 9px 0; }
+    .record.record-openable { cursor:pointer; transition:box-shadow .15s, background .15s; }
+    .record.record-openable:hover { background:#eef9f5; box-shadow:0 0 0 2px rgba(33,128,108,.18); }
+    .badge { background:#e4f4ee; color:#12604f; border-radius:999px; font-weight:600; }
+    .badge-paid { background:#e8f8f5; color:#117a65; font-weight:bold; }
+    .badge-unpaid { background:#fdebd0; color:#b9770e; font-weight:bold; }
+    .badge-debt { background:#fadbd8; color:#78281f; font-weight:bold; }
+    .badge.badge-in-progress { background:#fff1cc; color:#8a5700; margin-left:5px; }
+    .hidden { display: none !important; }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(3px);
+    }
+    .modal {
+      background: white;
+      border-radius: 14px;
+      padding: 20px;
+      width: 480px;
+      max-width: 95%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 18px 54px rgba(8,40,33,.26);
+    }
+    .modal.modal-large {
+      width: 900px;
+      max-width: 96%;
+      max-height: 94vh;
+      padding: 24px 28px;
+    }
+    .modal.modal-large textarea {
+      min-height: 120px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    .modal.modal-large textarea.tall {
+      min-height: 200px;
+    }
+    .modal h3 { margin-top: 0; }
+    .modal-actions {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .day-nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 15px;
+      background: #f5faf8;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 10px;
+    }
+    tr.visit-priyom { background: #e8f5e9; }
+    tr.visit-uzd { background: #e3f2fd; }
+    tr.visit-analizy { background: #fff8e1; }
+    tr.visit-hirurgiya { background: #fce4ec; }
+    tr.visit-vaktsynatsiya { background: #f3e5f5; }
+    tr.visit-insha { background: #f5f5f5; }
+    .legend-dot {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .day-nav strong {
+      font-size: 17px;
+      min-width: 180px;
+      text-align: center;
+    }
+    .tab-btn { padding: 6px 16px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+    .tab-btn.active { background: var(--green); color: #fff; border-color: var(--green); }
+    .invoice-row { cursor: pointer; }
+    .invoice-row:hover { background: #f4fbf8; }
+    .schedule-note { color:#5d756e; font-size:13px; margin:-6px 0 16px; }
+    .doctor-focus { display:none; align-items:center; justify-content:space-between; gap:14px; padding:14px 16px; margin:0 0 16px; background:linear-gradient(105deg,#e5f6ef,#f8fffc); border:1px solid #b9dfd1; border-radius:12px; }
+    .doctor-focus.visible { display:flex; }
+    .doctor-focus-title { color:#0e4d41; font-weight:700; }
+    .doctor-focus-details { color:#47675e; font-size:13px; margin-top:3px; }
+    .toast { position:fixed; right:20px; bottom:20px; z-index:300; max-width:360px; padding:12px 16px; color:#fff; background:#176b5a; border-radius:10px; box-shadow:0 10px 30px rgba(10,54,44,.28); transform:translateY(18px); opacity:0; pointer-events:none; transition:.2s; }
+    .toast.show { transform:translateY(0); opacity:1; }
+    .toast.error { background:#b7443f; }
+    @media (max-width:760px) {
+      header { align-items:flex-start; flex-wrap:wrap; gap:10px; }
+      header > div { margin-left:0 !important; }
+      .container { margin:14px auto; padding:0 10px; }
+      .panel { padding:16px; overflow-x:auto; }
+      .doctor-focus { align-items:flex-start; flex-direction:column; }
+      .day-nav { gap:7px; }
+      .day-nav strong { min-width:0; flex:1; font-size:14px; }
+      table { min-width:650px; }
+      .backup-menu { right:10px; left:10px; top:auto; bottom:10px; width:auto; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Ветеринарна клініка</h1>
+  <nav>
+    <button id="nav-desktop" class="active" onclick="showPanel('desktop')">Робочий стіл</button>
+    <button id="nav-all" onclick="showPanel('all')">Усі прийоми</button>
+    <button id="nav-owners" onclick="showPanel('owners')">Власники</button>
+    <button id="nav-animals" onclick="showPanel('animals')">Тварини</button>
+    <button id="nav-finance" onclick="showPanel('finance')">Каса / Оплата</button>
+    <button id="nav-templates" onclick="showPanel('templates')">Шаблони</button>
+  </nav>
+  <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+    <button id="backup-btn" class="btn-secondary btn-small" onclick="toggleBackupMenu()" aria-haspopup="true" aria-expanded="false">Резервне копіювання ▾</button>
+    <div id="backup-menu" class="backup-menu hidden" role="menu" aria-hidden="true" style="display:none;">
+      <h4>Резервне копіювання</h4>
+      <p>Тут можна зберегти вашу базу або відновити її з файлу.</p>
+      <div class="backup-row">
+        <button class="btn-secondary" onclick="exportData()">💾 Зберегти (JSON)</button>
+        <button class="btn-secondary" onclick="exportToFolder()">📁 Експорт у папку</button>
+        <button class="btn-secondary" onclick="importData()">📂 Відкрити</button>
+      </div>
+    </div>
+    <input type="file" id="import-file" accept=".json" class="hidden" onchange="handleImportFile(event)">
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- РОБОЧИЙ СТІЛ (по днях) -->
+  <div id="panel-desktop" class="panel active">
+    <h2>Прийоми на день</h2>
+    <p class="schedule-note">Кольори позначають тип звернення. Натисніть на тварину, щоб відкрити медичну картку.</p>
+    <div id="doctor-focus" class="doctor-focus" aria-live="polite"></div>
+
+    <div class="day-nav">
+      <button class="btn-secondary" onclick="changeDay(-1)">← Попередній</button>
+      <strong id="current-day-label"></strong>
+      <button class="btn-secondary" onclick="changeDay(1)">Наступний →</button>
+      <input type="date" id="day-picker" onchange="setDayFromPicker()" style="margin-left:10px">
+      <button class="btn-secondary btn-small" onclick="goToday()">Сьогодні</button>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn-primary" onclick="openAppointmentModal()">+ Новий запис</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Час</th>
+          <th>Власник</th>
+          <th>Тварина</th>
+          <th>Причина</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody id="appointments-body"></tbody>
+    </table>
+    <div id="appointments-empty" class="empty hidden">На цей день записів немає</div>
+  </div>
+
+  <!-- УСІ ПРИЙОМИ -->
+  <div id="panel-all" class="panel">
+    <h2>Усі прийоми</h2>
+    <p class="schedule-note" style="margin:0 0 10px">Прийом = медична картка. Запис у розклад (хто на котру годину) — лише на «Робочому столі».</p>
+    <div class="toolbar" style="flex-wrap:wrap; gap:10px; align-items:center">
+      <input type="text" id="search-all" placeholder="Пошук: тварина, власник..." oninput="renderAllRecords()" style="width:280px">
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th>
+          <th>Час</th>
+          <th>Тип</th>
+          <th>Тварина</th>
+          <th>Власник</th>
+          <th>Діагноз / зміст</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody id="all-records-body"></tbody>
+    </table>
+    <div id="all-records-empty" class="empty hidden">Прийомів ще немає</div>
+  </div>
+
+  <!-- КАСА ТА ОПЛАТА -->
+  <div id="panel-finance" class="panel">
+    <h2>Каса та Оплата</h2>
+
+    <!-- Зведені картки за датою -->
+    <div class="summary-cards">
+      <div class="summary-card">
+        <div class="title">Виторг за день</div>
+        <div class="value" id="stat-revenue-today">0 грн</div>
+      </div>
+      <div class="summary-card">
+        <div class="title">Готівка</div>
+        <div class="value" id="stat-cash-today" style="color:#27ae60">0 грн</div>
+      </div>
+      <div class="summary-card">
+        <div class="title">Картка / Термінал</div>
+        <div class="value" id="stat-card-today" style="color:#2980b9">0 грн</div>
+      </div>
+      <div class="summary-card">
+        <div class="title">Борги (очікують)</div>
+        <div class="value" id="stat-debt-total" style="color:#c0392b">0 грн</div>
+      </div>
+    </div>
+
+    <!-- Вкладки каси: Рахунки / Прайс-лист -->
+    <div style="display:flex; gap:10px; margin-bottom:16px; border-bottom:1px solid var(--line); padding-bottom:10px">
+      <button id="tab-btn-invoices" class="tab-btn active" onclick="switchFinanceTab('invoices')">🧾 Рахунки та Чеки</button>
+      <button id="tab-btn-pricelist" class="tab-btn" onclick="switchFinanceTab('pricelist')">📋 Прайс-лист</button>
+    </div>
+
+    <!-- 1. СЕКЦІЯ РАХУНКІВ -->
+    <div id="finance-tab-invoices">
+      <div class="toolbar" style="flex-wrap:wrap; gap:10px; align-items:center">
+        <button class="btn-primary" onclick="openInvoiceModal()">+ Створити рахунок</button>
+        <input type="text" id="search-invoices" placeholder="Пошук: власник, тварина, № рахунку..." oninput="renderInvoices()" style="width:260px">
+        <div style="display:flex; gap:6px; align-items:center">
+          <span class="muted" style="font-size:13px">Фільтр:</span>
+          <button type="button" class="btn-secondary btn-small inv-filter-btn active" data-filter="" onclick="setInvoiceStatusFilter('')">Усі</button>
+          <button type="button" class="btn-secondary btn-small inv-filter-btn" data-filter="борг" onclick="setInvoiceStatusFilter('борг')">Очікує оплати</button>
+          <button type="button" class="btn-secondary btn-small inv-filter-btn" data-filter="оплачено" onclick="setInvoiceStatusFilter('оплачено')">Оплачені</button>
+        </div>
+        <input type="hidden" id="filter-invoice-status" value="">
+        <span class="muted" id="invoices-count" style="font-size:13px; margin-left:auto"></span>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>№ / Дата</th>
+            <th>Власник</th>
+            <th>Тварина</th>
+            <th>Сума</th>
+            <th>Оплата</th>
+            <th>Статус</th>
+            <th>Дії</th>
+          </tr>
+        </thead>
+        <tbody id="invoices-body"></tbody>
+      </table>
+      <div id="invoices-empty" class="empty hidden">Рахунків ще немає</div>
+    </div>
+
+    <!-- 2. СЕКЦІЯ ПРАЙС-ЛИСТА -->
+    <div id="finance-tab-pricelist" class="hidden">
+      
+      <!-- ЧІТКІ ВИМОГИ ДО EXCEL СТИЛІЗОВАНІ У БЛОЦІ ІНСТРУКЦІЇ -->
+      <div style="background:#e9f7f2; border:1px solid #b9dfd1; border-radius:10px; padding:14px 18px; margin-bottom:16px">
+        <h4 style="color:#0e4d41; font-size:15px; margin-bottom:8px; display:flex; align-items:center; gap:6px">
+          📊 Вимоги до Excel-файлу (.xlsx / .xls / .csv) для завантаження прайсу:
+        </h4>
+        <ul style="margin-left:22px; font-size:14px; color:#274a42; line-height:1.6">
+          <li><b>1-ша колонка</b> — Назва послуги чи товару</li>
+          <li><b>2-га колонка</b> — Ціна (у грн)</li>
+          <li><b>3-тя колонка</b> <i>(за бажанням)</i> — Категорія (наприклад: <i>Послуги</i>, <i>Препарати</i>, <i>Аналізи</i>)</li>
+        </ul>
+      </div>
+
+      <div class="toolbar">
+        <button class="btn-primary" onclick="openPriceItemModal()">+ Додати послугу/товар</button>
+        <!-- Завантаження Excel -->
+        <button class="btn-success" onclick="document.getElementById('excel-import-file').click()">📂 Завантажити з Excel (.xlsx / .csv)</button>
+        <input type="file" id="excel-import-file" accept=".xlsx, .xls, .csv" class="hidden" onchange="handlePriceExcelImport(event)">
+        <input type="text" id="search-pricelist" placeholder="Пошук у прайсі..." oninput="renderPriceList()" style="width:240px">
+        <!-- ТИМЧАСОВО для тестів — потім прибрати -->
+        <button class="btn-danger" onclick="clearAllPriceList()" title="Тимчасова кнопка для тестів">🗑 Видалити весь прайс</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Назва</th>
+            <th>Категорія</th>
+            <th>Ціна (грн)</th>
+            <th>Дії</th>
+          </tr>
+        </thead>
+        <tbody id="pricelist-body"></tbody>
+      </table>
+      <div id="pricelist-empty" class="empty hidden">Прайс-лист порожній. Завантажте з Excel або додайте вручну.</div>
+    </div>
+
+  </div>
+
+  <!-- СПИСОК ВЛАСНИКІВ -->
+  <div id="panel-owners" class="panel">
+    <h2>Власники</h2>
+    <div class="toolbar">
+      <input type="text" id="search-owners" placeholder="Пошук за ПІБ або телефоном..." oninput="renderOwners()" style="width:280px">
+      <button class="btn-primary" onclick="openOwnerModal()">+ Додати власника</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>ПІБ</th>
+          <th>Телефон</th>
+          <th>Адреса</th>
+          <th>Тварин</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody id="owners-body"></tbody>
+    </table>
+    <div id="owners-empty" class="empty hidden">Власників не знайдено</div>
+  </div>
+
+  <!-- СПИСОК ТВАРИН -->
+  <div id="panel-animals" class="panel">
+    <h2>Тварини</h2>
+    <div class="toolbar">
+      <input type="text" id="search-animals" placeholder="Пошук за кличкою, видом, породою, чіпом..." oninput="renderAnimalsList()" style="width:320px">
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Кличка</th>
+          <th>Вид / порода</th>
+          <th>Вік</th>
+          <th>Власник</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody id="animals-list-body"></tbody>
+    </table>
+    <div id="animals-list-empty" class="empty hidden">Тварин не знайдено</div>
+  </div>
+
+  <!-- ШАБЛОНИ -->
+  <div id="panel-templates" class="panel">
+    <h2>Шаблони записів</h2>
+    <div class="toolbar">
+      <button class="btn-primary" onclick="openTemplateModal()">+ Додати шаблон</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Назва</th>
+          <th>Тип</th>
+          <th>Послуга для рахунку</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody id="templates-body"></tbody>
+    </table>
+    <div id="templates-empty" class="empty hidden">Шаблонів ще немає — додайте свої</div>
+  </div>
+
+  <!-- КАРТКА ВЛАСНИКА -->
+  <div id="panel-owner" class="panel">
+    <button class="btn-secondary back-btn" onclick="showPanel('owners')">← Назад до власників</button>
+    <div id="owner-info"></div>
+    <div id="owner-invoices-section"></div>
+    <div class="toolbar" style="margin:12px 0; gap:10px; flex-wrap:wrap">
+      <button class="btn-primary" onclick="openAnimalModal()">+ Додати тварину</button>
+      <button class="btn-secondary" onclick="openAppointmentModal(null, null, currentOwnerId)">📅 + Запис на прийом</button>
+    </div>
+    <h3>Тварини власника</h3>
+    <div id="animals-list"></div>
+    <h3 style="margin-top:20px">Прийоми власника</h3>
+    <div id="owner-appointments-list"></div>
+  </div>
+
+  <!-- КАРТКА ТВАРИНИ + МЕДКАРТА -->
+  <div id="panel-animal" class="panel">
+    <button class="btn-secondary back-btn" id="back-to-owner" onclick="backToOwner()">← Назад</button>
+    <div id="animal-navigation"></div>
+    <div id="animal-info"></div>
+    <div class="toolbar" style="margin:12px 0 18px; gap:12px; flex-wrap:wrap">
+      <button class="btn-primary" style="padding:12px 18px; font-size:15px; font-weight:600" onclick="openRecordModal()">📝 + Прийом</button>
+      <button class="btn-success" style="padding:12px 18px; font-size:15px; font-weight:600" onclick="openInvoiceForCurrentAnimal()">💳 + Рахунок / Оплата</button>
+      <button class="btn-secondary" style="padding:12px 18px; font-size:15px" onclick="openAppointmentModal(null, currentAnimalId, currentOwnerId)">📅 + У розклад</button>
+    </div>
+    <h3>Записи в розкладі</h3>
+    <div id="animal-appointments-list"></div>
+    <div id="animal-invoices-section"></div>
+    <h3 style="margin-top:24px">Прийоми (медичні картки)</h3>
+    <div id="records-list"></div>
+  </div>
+
+</div>
+
+<div id="doctor-footer" style="text-align:center; padding:16px; color:#555; font-size:14px; border-top:1px solid #ddd; margin-top:10px">
+  Лікар: <strong id="doctor-name-display" class="clickable" onclick="setDoctorName()" title="Натисніть, щоб змінити">— натисніть, щоб вказати ПІБ —</strong>
+</div>
+
+<div id="print-area" class="hidden"></div>
+<div id="modal-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+// ===================== ДАНІ =====================
+let data = {
+  owners: [],
+  animals: [],
+  records: [],
+  appointments: [],
+  speciesList: ['собака', 'кіт', 'кролик', 'папуга', 'хом\'як', 'морська свинка', 'черепаха', 'тхір', 'інше'],
+  templates: [],
+  priceList: [],
+  invoices: [],
+  doctorName: ''
+};
+
+let currentOwnerId = null;
+let currentAnimalId = null;
+let currentDay = (function(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+
+const COMMON_SPECIES_ORDER = ['собака', 'кіт', 'кролик', 'морська свинка', 'папуга', 'хом\'як', 'тхір', 'черепаха'];
+
+function orderedSpeciesList() {
+  return [...new Set(data.speciesList)].sort((a, b) => {
+    const aa = a.toLowerCase();
+    const bb = b.toLowerCase();
+    const ia = COMMON_SPECIES_ORDER.indexOf(aa);
+    const ib = COMMON_SPECIES_ORDER.indexOf(bb);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    if (aa === 'інше') return 1;
+    if (bb === 'інше') return -1;
+    return a.localeCompare(b, 'uk');
+  });
+}
+
+let storageAvailable = false;
+
+// ===================== ХМАРНА БАЗА SUPABASE =====================
+// Publishable key призначений для використання у браузері.
+const SUPABASE_URL = 'https://fnsfkoattfxgvxbrxdpz.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_3jPB3-ReOPhcKMsxXJomAg_ophb9ywK';
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const CLOUD_ROW_ID = 1;
+let cloudSaveQueue = Promise.resolve();
+let cloudReady = false;
+
+function checkStorage() {
+  try {
+    const test = '__test__';
+    localStorage.setItem(test, test);
+    localStorage.removeItem(test);
+    storageAvailable = true;
+  } catch (e) {
+    storageAvailable = false;
+  }
+}
+
+function normalizeData() {
+  if (!data || typeof data !== 'object') {
+    data = { owners: [], animals: [], records: [], appointments: [], speciesList: [], templates: [], priceList: [], invoices: [], doctorName: '' };
+  }
+  if (!Array.isArray(data.owners)) data.owners = [];
+  if (!Array.isArray(data.animals)) data.animals = [];
+  if (!Array.isArray(data.records)) data.records = [];
+  if (!Array.isArray(data.appointments)) data.appointments = [];
+  if (!Array.isArray(data.templates)) data.templates = [];
+  if (!Array.isArray(data.priceList)) data.priceList = [];
+  if (!Array.isArray(data.invoices)) data.invoices = [];
+  if (!Array.isArray(data.speciesList) || !data.speciesList.length) {
+    data.speciesList = ['собака', 'кіт', 'кролик', 'папуга', 'хом\'як', 'морська свинка', 'черепаха', 'тхір', 'інше'];
+  }
+  if (typeof data.doctorName !== 'string') data.doctorName = '';
+  data.records.forEach(function(r) { if (!r.files) r.files = []; });
+}
+
+function prepareDataForStorage() {
+  const copy = JSON.parse(JSON.stringify(data));
+  if (Array.isArray(copy.records)) {
+    copy.records.forEach(r => {
+      if (Array.isArray(r.files)) {
+        r.files = r.files.map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size }));
+      }
+    });
+  }
+  return copy;
+}
+
+async function loadData() {
+  // Локальна копія залишається резервом на випадок проблеми з мережею.
+  let localData = null;
+  if (storageAvailable) {
+    try {
+      const saved = localStorage.getItem('vetClinicData');
+      if (saved) localData = JSON.parse(saved);
+    } catch (e) { console.warn('Помилка читання локальної копії:', e); }
+  }
+
+  try {
+    const { data: row, error } = await supabaseClient
+      .from('vet_clinic')
+      .select('id, data, updated_at')
+      .eq('id', CLOUD_ROW_ID)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (row && row.data) {
+      data = row.data;
+      normalizeData();
+      cloudReady = true;
+    } else {
+      // Перший запуск: переносимо існуючу локальну базу у хмару.
+      if (localData && typeof localData === 'object') data = localData;
+      normalizeData();
+      const payload = { id: CLOUD_ROW_ID, data: prepareDataForStorage(), updated_at: new Date().toISOString() };
+      const { error: upsertError } = await supabaseClient.from('vet_clinic').upsert(payload);
+      if (upsertError) throw upsertError;
+      cloudReady = true;
+      showToast('☁️ Дані підключено до спільної бази');
+    }
+  } catch (e) {
+    console.error('Supabase load error:', e);
+    if (localData && typeof localData === 'object') data = localData;
+    normalizeData();
+    cloudReady = false;
+    showToast('⚠️ Хмарна база недоступна — працюємо з локальною копією', true);
+  }
+
+  // Оновлюємо локальний кеш після завантаження.
+  if (storageAvailable) {
+    try { localStorage.setItem('vetClinicData', JSON.stringify(prepareDataForStorage())); }
+    catch (e) { console.warn('Не вдалося оновити локальний кеш:', e); }
+  }
+}
+
+function saveData() {
+  const copy = prepareDataForStorage();
+
+  // Локальний кеш — додатковий резерв.
+  if (storageAvailable) {
+    try {
+      localStorage.setItem('vetClinicData', JSON.stringify(copy));
+    } catch (e) {
+      console.warn('Помилка локального кешу:', e);
+    }
+  }
+
+  if (!cloudReady) return;
+
+  // Послідовна черга записів, щоб швидкі зміни не перезаписувалися у неправильному порядку.
+  cloudSaveQueue = cloudSaveQueue.then(async () => {
+    const { error } = await supabaseClient
+      .from('vet_clinic')
+      .upsert({
+        id: CLOUD_ROW_ID,
+        data: copy,
+        updated_at: new Date().toISOString()
+      });
+
+    if (error) {
+      console.error('Supabase save error:', error);
+      cloudReady = false;
+      showToast('⚠️ Не вдалося зберегти зміни у хмарі', true);
+    }
+  }).catch(err => {
+    console.error('Supabase save queue error:', err);
+    cloudReady = false;
+    showToast('⚠️ Помилка збереження у хмарі', true);
+  });
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function esc(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let toastTimer;
+function showToast(message, isError = false) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = 'toast'; }, 3200);
+}
+
+function toggleBackupMenu() {
+  const menu = document.getElementById('backup-menu');
+  const btn = document.getElementById('backup-btn');
+  if (!menu) return;
+  const isHidden = menu.style.display === 'none' || menu.classList.contains('hidden');
+  if (isHidden) {
+    menu.style.display = 'block'; menu.classList.remove('hidden'); menu.setAttribute('aria-hidden', 'false');
+    btn.setAttribute('aria-expanded', 'true');
+  } else {
+    menu.style.display = 'none'; menu.classList.add('hidden'); menu.setAttribute('aria-hidden', 'true');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+}
+document.addEventListener('click', function(e) {
+  const menu = document.getElementById('backup-menu');
+  const btn = document.getElementById('backup-btn');
+  if (!menu) return;
+  if (e.target === btn || btn.contains(e.target)) return;
+  if (menu.contains(e.target)) return;
+  menu.style.display = 'none'; menu.classList.add('hidden'); menu.setAttribute('aria-hidden', 'true');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+});
+
+function renderDoctorFocus(list) {
+  const box = document.getElementById('doctor-focus');
+  if (!box) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const nowTime = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const active = currentDay === today && list.find(a => a.time <= nowTime && (a.endTime || endSlotAfter(a.time, 30)) >= nowTime);
+  if (!active) { box.classList.remove('visible'); box.innerHTML = ''; return; }
+  const owner = data.owners.find(o => o.id === active.ownerId);
+  const animal = data.animals.find(a => a.id === active.animalId);
+  const patient = animal ? animal.name : 'Пацієнт не обраний';
+  box.innerHTML = `<div><div class="doctor-focus-title">Зараз на прийомі: ${esc(patient)}</div><div class="doctor-focus-details">${esc(active.time)}–${esc(active.endTime || endSlotAfter(active.time, 30))} · ${esc(active.visitType || 'прийом')}${owner ? ' · ' + esc(owner.name) : ''}${active.reason ? ' · ' + esc(active.reason) : ''}</div></div>${animal ? `<button class="btn-primary btn-small" onclick="openAnimalFromDesktop('${animal.id}', '${active.ownerId}')">Відкрити медкартку</button>` : ''}`;
+  box.classList.add('visible');
+}
+
+// ===================== ЧАСОВІ СЛОТИ =====================
+function generateTimeSlots() {
+  const slots = [];
+  for (let h = 8; h <= 20; h++) {
+    for (let m = 0; m < 60; m += 15) {
+      if (h === 20 && m > 0) break;
+      slots.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+    }
+  }
+  return slots;
+}
+const TIME_SLOTS = generateTimeSlots();
+
+// ===================== НАВІГАЦІЯ =====================
+function showPanel(name) {
+  normalizeData();
+  document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+  var panel = document.getElementById('panel-' + name);
+  if (!panel) return;
+  panel.classList.add('active');
+  document.querySelectorAll('nav button').forEach(function(b) { b.classList.remove('active'); });
+  var navMap = { desktop: 'nav-desktop', all: 'nav-all', owners: 'nav-owners', animals: 'nav-animals', finance: 'nav-finance', templates: 'nav-templates' };
+  var navBtn = document.getElementById(navMap[name]);
+  if (navBtn) navBtn.classList.add('active');
+
+  try {
+    if (name === 'desktop') renderAppointments();
+    else if (name === 'all') renderAllRecords();
+    else if (name === 'owners') renderOwners();
+    else if (name === 'animals') renderAnimalsList();
+    else if (name === 'finance') renderFinancePanel();
+    else if (name === 'templates') renderTemplates();
+    else if (name === 'animal') renderAnimalCard();
+    else if (name === 'owner') renderOwnerCard();
+  } catch (e) {
+    console.error('showPanel render error', name, e);
+  }
+}
+
+// ===================== РОБОЧИЙ СТІЛ =====================
+function updateDayLabel() {
+  const d = new Date(currentDay + 'T12:00:00');
+  const days = ['Неділя','Понеділок','Вівторок','Середа','Четвер','П\'ятниця','Субота'];
+  document.getElementById('current-day-label').textContent = `${formatDate(currentDay)} (${days[d.getDay()]})`;
+  document.getElementById('day-picker').value = currentDay;
+}
+
+function changeDay(delta) {
+  const d = new Date(currentDay + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  currentDay = d.toISOString().slice(0, 10);
+  updateDayLabel();
+  renderAppointments();
+}
+
+function setDayFromPicker() {
+  currentDay = document.getElementById('day-picker').value;
+  updateDayLabel();
+  renderAppointments();
+}
+
+function goToday() {
+  currentDay = todayLocal();
+  updateDayLabel();
+  renderAppointments();
+}
+
+function renderAppointments() {
+  updateDayLabel();
+  normalizeData();
+  const tbody = document.getElementById('appointments-body');
+  const empty = document.getElementById('appointments-empty');
+
+  const list = data.appointments
+    .filter(a => a.date === currentDay)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  renderDoctorFocus(list);
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  tbody.innerHTML = list.map(a => {
+    const owner = data.owners.find(o => o.id === a.ownerId);
+    const animal = data.animals.find(an => an.id === a.animalId);
+    const timeStr = a.endTime ? `${a.time} – ${a.endTime}` : a.time;
+    const vtype = a.visitType || 'прийом';
+    const inProgress = hasMedicalRecordForAppointment(a);
+    const invoice = (data.invoices || []).find(inv => inv.appointmentId === a.id);
+    const record = (data.records || []).find(r => r.appointmentId === a.id);
+    const openAnimal = animal ? `openAnimalFromDesktop('${animal.id}', '${animal.ownerId}')` : '';
+    return `<tr class="${visitRowClass(vtype)}${animal ? ' animal-openable' : ''}" ${animal ? `onclick="${openAnimal}" title="Відкрити медичну картку ${esc(animal.name)}"` : ''}>
+      <td><strong>${esc(timeStr)}</strong></td>
+      <td class="clickable owner-cell" ${owner ? `data-owner-id="${a.ownerId}" onclick="event.stopPropagation(); openOwner('${a.ownerId}')"` : ''}>${owner ? esc(owner.name) : '—'}</td>
+      <td>${animal ? esc(animal.name) : '—'}</td>
+      <td><span class="badge">${esc(vtype)}</span>${inProgress ? '<span class="badge badge-in-progress">На прийомі</span>' : ''} ${esc(a.reason || '')}${a.doctorName ? `<div class="muted" style="font-size:12px;margin-top:2px">Лікар: ${esc(a.doctorName)}</div>` : ''}</td>
+      <td>
+        <button class="btn-primary btn-small" onclick="event.stopPropagation(); openRecordFromAppointment('${a.id}')">${record ? '📝 Прийом' : '📝 Прийом'}</button>
+        <button class="btn-success btn-small" onclick="event.stopPropagation(); openInvoiceForAppointment('${a.id}')">${invoice ? '💳 Рахунок' : '💳 Оплата'}</button>
+        ${invoice ? `<span class="badge ${invoice.status === 'оплачено' ? 'badge-paid' : 'badge-debt'}">${invoice.status === 'оплачено' ? 'Оплачено' : 'Очікує'}</span>` : ''}
+        <button class="btn-secondary btn-small" onclick="event.stopPropagation(); editAppointment('${a.id}')">Час</button>
+        <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteAppointment('${a.id}')">Видалити</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function hasMedicalRecordForAppointment(appointment) {
+  if (!appointment.animalId || !appointment.date || !appointment.time) return false;
+  const endTime = appointment.endTime || endSlotAfter(appointment.time, 30);
+  return data.records.some(record =>
+    record.animalId === appointment.animalId &&
+    record.date === appointment.date &&
+    record.time && record.time >= appointment.time && record.time <= endTime
+  );
+}
+
+function getInvoiceForRecord(record) {
+  return record && record.appointmentId ? (data.invoices || []).find(inv => inv.appointmentId === record.appointmentId) : null;
+}
+
+function openAnimalFromDesktop(animalId, ownerId) {
+  currentOwnerId = ownerId;
+  currentAnimalId = animalId;
+  showPanel('animal');
+  renderAnimalCard();
+}
+
+function openRecordFromAppointment(appointmentId) {
+  const record = (data.records || []).find(r => r.appointmentId === appointmentId);
+  const appointment = data.appointments.find(a => a.id === appointmentId);
+  if (record) {
+    openRecordModal(record.id);
+    return;
+  }
+  if (appointment) {
+    currentOwnerId = appointment.ownerId;
+    currentAnimalId = appointment.animalId;
+    showPanel('animal');
+    renderAnimalCard();
+  }
+  openRecordModal(null, appointmentId);
+}
+
+function nearestTimeSlot() {
+  const now = new Date();
+  let h = now.getHours();
+  let m = Math.round(now.getMinutes() / 15) * 15;
+  if (m === 60) { m = 0; h += 1; }
+  if (h < 8) { h = 8; m = 0; }
+  if (h > 20 || (h === 20 && m > 0)) { h = 20; m = 0; }
+  const slot = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  if (TIME_SLOTS.includes(slot)) return slot;
+  let best = TIME_SLOTS[0], bestDiff = 9999, mins = h * 60 + m;
+  TIME_SLOTS.forEach(t => {
+    const [th, tm] = t.split(':').map(Number);
+    const diff = Math.abs(th * 60 + tm - mins);
+    if (diff < bestDiff) { bestDiff = diff; best = t; }
+  });
+  return best;
+}
+
+function endSlotAfter(start, plusMinutes) {
+  const idx = TIME_SLOTS.indexOf(start);
+  if (idx < 0) return '';
+  const steps = Math.max(1, Math.round(plusMinutes / 15));
+  return TIME_SLOTS[Math.min(idx + steps, TIME_SLOTS.length - 1)];
+}
+
+// ===================== МОДАЛЬНЕ ВІКНО ЗАПИСУ НА ПРИЙОМ =====================
+function openAppointmentModal(editId = null, prefillAnimalId = null, prefillOwnerId = null) {
+  const ap = editId ? data.appointments.find(a => a.id === editId) : null;
+  const prefOwner = ap ? ap.ownerId : (prefillOwnerId || null);
+  const prefAnimal = ap ? ap.animalId : (prefillAnimalId || null);
+  const ownersOptions = data.owners.map(o =>
+    `<option value="${o.id}" ${prefOwner && String(prefOwner) === String(o.id) ? 'selected' : ''}>${esc(o.name)}</option>`
+  ).join('');
+
+  const defaultStart = ap ? ap.time : '';
+  const defaultEnd = ap ? (ap.endTime || '') : '';
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal" style="max-width:560px">
+      <h3>${ap ? 'Редагувати запис' : 'Новий запис на прийом'}</h3>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Дата</label>
+        <input type="date" id="ap-date" value="${esc(ap ? ap.date : currentDay)}">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Початок</label>
+          <input type="time" id="ap-time" value="${esc(defaultStart)}" step="300">
+        </div>
+        <div class="form-group">
+          <label>Кінець</label>
+          <input type="time" id="ap-end-time" value="${esc(defaultEnd)}" step="300">
+        </div>
+      </div>
+      
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Власник</label>
+        <div style="display:flex; gap:8px; margin-bottom:8px">
+          <button type="button" class="btn-secondary btn-small" id="ap-mode-existing" onclick="setApOwnerMode('existing')" style="flex:1">Обрати існуючого</button>
+          <button type="button" class="btn-secondary btn-small" id="ap-mode-new" onclick="setApOwnerMode('new')" style="flex:1">+ Новий власник</button>
+        </div>
+        <div id="ap-existing-owner-block">
+          <input type="hidden" id="ap-owner" value="${prefOwner ? esc(String(prefOwner)) : ''}">
+          <div id="ap-owner-selected" style="display:${prefOwner ? 'flex' : 'none'}; align-items:center; gap:10px; padding:10px 12px; background:#e8f5f0; border:1px solid #b9dfd1; border-radius:8px; margin-bottom:8px">
+            <div style="flex:1">
+              <div style="font-weight:600" id="ap-owner-selected-name"></div>
+              <div class="muted" style="font-size:12px" id="ap-owner-selected-meta"></div>
+            </div>
+            <button type="button" class="btn-secondary btn-small" onclick="clearApOwner()">Змінити</button>
+          </div>
+          <div id="ap-owner-search-wrap" style="display:${prefOwner ? 'none' : 'block'}">
+            <input type="text" id="ap-owner-search" placeholder="Почніть вводити ПІБ або телефон..." oninput="filterOwnerOptions()" autocomplete="off" style="width:100%">
+            <div id="ap-owner-results" style="max-height:180px; overflow:auto; border:1px solid #d0e5dd; border-radius:8px; margin-top:4px; background:#fff"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="new-owner-form" class="hidden" style="background:#f4fbf8; padding:14px; border-radius:10px; margin-bottom:12px; border:1px solid #b9dfd1">
+        <h4 style="font-size:14px; margin-bottom:8px; color:#0e4d41">1. Новий власник</h4>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>ПІБ власника *</label>
+          <input type="text" id="ap-new-name" style="width:100%" placeholder="Прізвище Ім'я">
+        </div>
+        <div class="form-row" style="margin-bottom:8px">
+          <div class="form-group">
+            <label>Телефон</label>
+            <input type="tel" id="ap-new-phone" placeholder="+380...">
+          </div>
+          <div class="form-group" style="flex:1">
+            <label>Адреса</label>
+            <input type="text" id="ap-new-address" style="width:100%">
+          </div>
+        </div>
+
+        <h4 style="font-size:14px; margin:12px 0 8px; color:#0e4d41">2. Тварина власника</h4>
+        <div class="form-row" style="margin-bottom:8px">
+          <div class="form-group" style="flex:1">
+            <label>Кличка тварини *</label>
+            <input type="text" id="ap-new-animal-name" style="width:100%" placeholder="Кличка (напр. Барсик)">
+          </div>
+          <div class="form-group">
+            <label>Вид тварини</label>
+            <select id="ap-new-animal-species">
+              ${orderedSpeciesList().map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" class="btn-secondary btn-small" onclick="toggleFullAnimalDetails()" id="btn-toggle-animal-details">
+            + Повна картка тварини (порода, чіп, вакцинації...)
+          </button>
+        </div>
+
+        <div id="full-animal-details" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px dashed #b9dfd1">
+          <div class="form-row" style="margin-bottom:8px">
+            <div class="form-group" style="flex:1">
+              <label>Порода</label>
+              <input type="text" id="ap-new-animal-breed" style="width:100%">
+            </div>
+            <div class="form-group">
+              <label>Стать</label>
+              <select id="ap-new-animal-sex">
+                <option value="">—</option>
+                <option value="самець">самець</option>
+                <option value="самка">самка</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Вік (років)</label>
+              <input type="number" id="ap-new-animal-age" min="0" max="40" step="0.1" placeholder="напр. 3" style="width:100px" oninput="apAgeToBirth()">
+            </div>
+            <div class="form-group">
+              <label>Дата народження</label>
+              <input type="date" id="ap-new-animal-birth" onchange="apBirthToAge()">
+            </div>
+          </div>
+          <div class="form-row" style="margin-bottom:8px">
+            <div class="form-group" style="flex:1">
+              <label>Номер чіпа / жетона</label>
+              <input type="text" id="ap-new-animal-chip" style="width:100%">
+            </div>
+            <div class="form-group" style="flex:1">
+              <label>Колір / прикмети</label>
+              <input type="text" id="ap-new-animal-color" style="width:100%">
+            </div>
+          </div>
+          <div class="form-row" style="margin-bottom:8px">
+            <div class="form-group">
+              <label>Вакцинація від сказу</label>
+              <input type="date" id="ap-new-animal-rabies">
+            </div>
+            <div class="form-group">
+              <label>Вакцинація від інфекційних</label>
+              <input type="date" id="ap-new-animal-infectious">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Примітки</label>
+            <textarea id="ap-new-animal-notes" style="min-height:50px"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group" id="ap-animal-group" style="margin-bottom:10px">
+        <label>Тварина</label>
+        <select id="ap-animal">
+          <option value="">— спочатку оберіть власника —</option>
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Тип візиту</label>
+          <select id="ap-visit-type">
+            <option value="прийом" ${!ap || ap.visitType === 'прийом' ? 'selected' : ''}>Прийом</option>
+            <option value="УЗД" ${ap && ap.visitType === 'УЗД' ? 'selected' : ''}>УЗД</option>
+            <option value="аналізи" ${ap && ap.visitType === 'аналізи' ? 'selected' : ''}>Аналізи</option>
+            <option value="хірургія" ${ap && ap.visitType === 'хірургія' ? 'selected' : ''}>Хірургія</option>
+            <option value="вакцинація" ${ap && ap.visitType === 'вакцинація' ? 'selected' : ''}>Вакцинація</option>
+            <option value="інше" ${ap && ap.visitType === 'інше' ? 'selected' : ''}>Інше</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Причина / примітка</label>
+          <input type="text" id="ap-reason" value="${esc(ap ? (ap.reason || '') : '')}" style="width:100%">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Скасувати</button>
+        <button class="btn-primary" onclick="saveAppointment('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+
+  // --- handlers MUST be defined before any calls / clicks ---
+  window.setApOwnerMode = function(mode) {
+    const form = document.getElementById('new-owner-form');
+    const existing = document.getElementById('ap-existing-owner-block');
+    const animalGroup = document.getElementById('ap-animal-group');
+    const btnEx = document.getElementById('ap-mode-existing');
+    const btnNew = document.getElementById('ap-mode-new');
+    if (mode === 'new') {
+      if (form) form.classList.remove('hidden');
+      if (existing) existing.style.display = 'none';
+      if (animalGroup) animalGroup.style.display = 'none';
+      if (btnNew) { btnNew.className = 'btn-primary btn-small'; btnNew.style.flex = '1'; }
+      if (btnEx) { btnEx.className = 'btn-secondary btn-small'; btnEx.style.flex = '1'; }
+    } else {
+      if (form) form.classList.add('hidden');
+      if (existing) existing.style.display = 'block';
+      if (animalGroup) animalGroup.style.display = 'block';
+      if (btnEx) { btnEx.className = 'btn-primary btn-small'; btnEx.style.flex = '1'; }
+      if (btnNew) { btnNew.className = 'btn-secondary btn-small'; btnNew.style.flex = '1'; }
+    }
+  };
+
+  window.toggleNewOwnerForm = function() { window.setApOwnerMode('new'); };
+
+  window.toggleFullAnimalDetails = function() {
+    const details = document.getElementById('full-animal-details');
+    const btn = document.getElementById('btn-toggle-animal-details');
+    if (!details || !btn) return;
+    if (details.classList.contains('hidden')) {
+      details.classList.remove('hidden');
+      btn.textContent = '– Згорнути додаткові поля тварини';
+    } else {
+      details.classList.add('hidden');
+      btn.textContent = '+ Повна картка тварини (порода, чіп, вакцинації...)';
+    }
+  };
+
+  window.pickApOwner = function(ownerId) {
+    const owner = data.owners.find(o => String(o.id) === String(ownerId));
+    if (!owner) return;
+    const hid = document.getElementById('ap-owner');
+    if (hid) hid.value = owner.id;
+    const nameEl = document.getElementById('ap-owner-selected-name');
+    const metaEl = document.getElementById('ap-owner-selected-meta');
+    if (nameEl) nameEl.textContent = owner.name;
+    if (metaEl) metaEl.textContent = [owner.phone, owner.address].filter(Boolean).join(' · ');
+    const selected = document.getElementById('ap-owner-selected');
+    const searchWrap = document.getElementById('ap-owner-search-wrap');
+    if (selected) selected.style.display = 'flex';
+    if (searchWrap) searchWrap.style.display = 'none';
+    const search = document.getElementById('ap-owner-search');
+    if (search) search.value = '';
+    const results = document.getElementById('ap-owner-results');
+    if (results) results.innerHTML = '';
+    window.updateAnimalSelect();
+  };
+
+  window.clearApOwner = function() {
+    const hid = document.getElementById('ap-owner');
+    if (hid) hid.value = '';
+    const selected = document.getElementById('ap-owner-selected');
+    const searchWrap = document.getElementById('ap-owner-search-wrap');
+    if (selected) selected.style.display = 'none';
+    if (searchWrap) searchWrap.style.display = 'block';
+    const search = document.getElementById('ap-owner-search');
+    if (search) { search.value = ''; search.focus(); }
+    window.updateAnimalSelect();
+    window.filterOwnerOptions();
+  };
+
+  window.updateAnimalSelect = function(selectedAnimalId = null) {
+    const hid = document.getElementById('ap-owner');
+    if (!hid) return;
+    const oid = String(hid.value || '');
+    const animals = data.animals.filter(a => String(a.ownerId) === oid);
+    const animalSel = document.getElementById('ap-animal');
+    if (!animalSel) return;
+    const prev = selectedAnimalId != null ? String(selectedAnimalId) : String(animalSel.value || '');
+    animalSel.innerHTML =
+      '<option value="">— оберіть тварину —</option>' +
+      animals.map(a => `<option value="${a.id}">${esc(a.name)}${a.species ? ' (' + esc(a.species) + ')' : ''}</option>`).join('');
+    if (prev && animals.some(a => String(a.id) === prev)) {
+      animalSel.value = prev;
+    } else if (animals.length === 1) {
+      animalSel.value = animals[0].id;
+    }
+  };
+
+  window.filterOwnerOptions = function() {
+    const query = (document.getElementById('ap-owner-search')?.value || '').toLowerCase().trim();
+    const box = document.getElementById('ap-owner-results');
+    if (!box) return;
+    let owners = data.owners.slice();
+    if (query) {
+      owners = owners.filter(o =>
+        [o.name, o.phone, o.address, o.email].some(v => (v || '').toLowerCase().includes(query))
+      );
+    }
+    owners = owners.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'uk')).slice(0, 40);
+    if (!owners.length) {
+      box.innerHTML = '<div class="muted" style="padding:10px">Нічого не знайдено</div>';
+      return;
+    }
+    box.innerHTML = owners.map(o => {
+      const animals = data.animals.filter(a => String(a.ownerId) === String(o.id));
+      const meta = [o.phone, animals.length ? animals.length + ' тв.' : null].filter(Boolean).join(' · ');
+      return `<div class="clickable" style="padding:10px 12px; border-bottom:1px solid #eef6f3; cursor:pointer"
+        onmousedown="event.preventDefault(); pickApOwner('${o.id}')"
+        onmouseover="this.style.background='#eff7f4'" onmouseout="this.style.background=''">
+        <div style="font-weight:600">${esc(o.name)}</div>
+        <div class="muted" style="font-size:12px">${esc(meta)}</div>
+      </div>`;
+    }).join('');
+  };
+
+  window.autoSetEndTime = function() {
+    const start = document.getElementById('ap-time').value;
+    const endInput = document.getElementById('ap-end-time');
+    if (!start || !endInput) return;
+    const [h, m] = start.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return;
+    const totalMinutes = h * 60 + m + 30;
+    const endH = Math.floor(totalMinutes / 60) % 24;
+    const endM = totalMinutes % 60;
+    endInput.value = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+  };
+
+  // init AFTER handlers exist
+  window.setApOwnerMode('existing');
+  if (prefOwner) {
+    // підставляємо власника і тварину з картки
+    const hid = document.getElementById('ap-owner');
+    if (hid) hid.value = String(prefOwner);
+    window.pickApOwner(String(prefOwner));
+    window.updateAnimalSelect(prefAnimal ? String(prefAnimal) : null);
+  } else {
+    window.filterOwnerOptions();
+  }
+  // авточас якщо порожньо
+  if (!document.getElementById('ap-time')?.value && typeof nearestTimeSlot === 'function') {
+    const t = nearestTimeSlot();
+    if (t) {
+      document.getElementById('ap-time').value = t;
+      if (typeof window.autoSetEndTime === 'function') window.autoSetEndTime();
+    }
+  }
+}
+
+function saveAppointment(editId) {
+  try {
+    const date = document.getElementById('ap-date')?.value;
+    const time = document.getElementById('ap-time')?.value;
+    const endTime = document.getElementById('ap-end-time')?.value || '';
+    const reason = (document.getElementById('ap-reason')?.value || '').trim();
+    const visitType = document.getElementById('ap-visit-type')?.value || 'прийом';
+
+    if (!date || !time) {
+      alert('Заповніть дату і час початку');
+      return;
+    }
+    if (endTime && endTime <= time) {
+      alert('Час закінчення має бути пізніше за час початку');
+      return;
+    }
+
+    let ownerId = String(document.getElementById('ap-owner')?.value || '');
+    let animalId = String(document.getElementById('ap-animal')?.value || '');
+
+    const newOwnerForm = document.getElementById('new-owner-form');
+    const isNewOwner = newOwnerForm && !newOwnerForm.classList.contains('hidden');
+
+    if (isNewOwner) {
+      const newName = (document.getElementById('ap-new-name')?.value || '').trim();
+      const newAnimalName = (document.getElementById('ap-new-animal-name')?.value || '').trim();
+      const newSpecies = document.getElementById('ap-new-animal-species')?.value || 'собака';
+      if (!newName) { alert('Вкажіть ПІБ нового власника'); return; }
+      if (!newAnimalName) { alert('Вкажіть кличку тварини'); return; }
+
+      ownerId = uid();
+      data.owners.push({
+        id: ownerId,
+        name: newName,
+        phone: (document.getElementById('ap-new-phone')?.value || '').trim(),
+        address: (document.getElementById('ap-new-address')?.value || '').trim(),
+        email: '',
+        notes: ''
+      });
+
+      animalId = uid();
+      data.animals.push({
+        id: animalId,
+        ownerId: ownerId,
+        name: newAnimalName,
+        species: newSpecies,
+        breed: (document.getElementById('ap-new-animal-breed')?.value || '').trim(),
+        sex: document.getElementById('ap-new-animal-sex')?.value || '',
+        birthDate: document.getElementById('ap-new-animal-birth')?.value || '',
+        chip: (document.getElementById('ap-new-animal-chip')?.value || '').trim(),
+        color: (document.getElementById('ap-new-animal-color')?.value || '').trim(),
+        rabiesDate: document.getElementById('ap-new-animal-rabies')?.value || '',
+        infectiousDate: document.getElementById('ap-new-animal-infectious')?.value || '',
+        notes: (document.getElementById('ap-new-animal-notes')?.value || '').trim()
+      });
+    }
+
+    if (!ownerId) {
+      alert('Оберіть або створіть власника');
+      return;
+    }
+    if (!animalId) {
+      alert('Оберіть тварину для запису');
+      return;
+    }
+
+    normalizeData();
+    if (!Array.isArray(data.appointments)) data.appointments = [];
+
+    if (editId) {
+      const ap = data.appointments.find(a => String(a.id) === String(editId));
+      if (ap) {
+        ap.date = date;
+        ap.time = time;
+        ap.endTime = endTime || endSlotAfter(time, 30);
+        ap.ownerId = ownerId;
+        ap.animalId = animalId;
+        ap.reason = reason;
+        ap.visitType = visitType;
+      }
+    } else {
+      data.appointments.push({
+        id: uid(),
+        date: date,
+        time: time,
+        endTime: endTime || endSlotAfter(time, 30),
+        ownerId: ownerId,
+        animalId: animalId,
+        reason: reason,
+        visitType: visitType || 'прийом',
+        doctorName: data.doctorName || ''
+      });
+    }
+
+    saveData();
+    closeModal();
+    currentDay = date;
+
+    // Скидаємо пошук і жорстко оновлюємо всі списки прийомів
+    const searchAll = document.getElementById('search-all');
+    if (searchAll) searchAll.value = '';
+
+    try { renderAppointments(); } catch (e) { console.warn(e); }
+    try { renderAllRecords(); } catch (e) { console.warn(e); }
+    try {
+      if (document.getElementById('panel-animal')?.classList.contains('active')) {
+        renderAnimalCard();
+      }
+    } catch (e) { console.warn(e); }
+    try {
+      if (document.getElementById('panel-owner')?.classList.contains('active')) {
+        renderOwnerCard();
+      }
+    } catch (e) { console.warn(e); }
+
+    const total = (data.appointments || []).length;
+    showToast(editId ? 'Запис оновлено' : ('Прийом збережено. Усього прийомів: ' + total));
+  } catch (err) {
+    console.error(err);
+    alert('Помилка збереження прийому: ' + (err.message || err));
+  }
+}
+
+
+function editAppointment(id) { openAppointmentModal(id); }
+
+function visitRowClass(type) {
+  if (type === 'УЗД') return 'visit-uzd';
+  if (type === 'аналізи') return 'visit-analizy';
+  if (type === 'хірургія') return 'visit-hirurgiya';
+  if (type === 'вакцинація') return 'visit-vaktsynatsiya';
+  return 'visit-priyom';
+}
+
+function deleteAppointment(id) {
+  if (!confirm('Видалити цей запис?')) return;
+  const ap = data.appointments.find(a => a.id === id);
+  data.appointments = data.appointments.filter(a => a.id !== id);
+  saveData();
+  showToast('Запис видалено');
+  // Refresh views where the appointment may appear
+  renderAppointments();
+  if (document.getElementById('panel-all')?.classList.contains('active')) renderAllRecords();
+  if (ap && ap.animalId && document.getElementById('panel-animal')?.classList.contains('active') && currentAnimalId === ap.animalId) renderAnimalCard();
+}
+
+function recordRowClass(type) {
+  if (type === 'УЗД') return 'visit-uzd';
+  if (type === 'аналізи') return 'visit-analizy';
+  if (type === 'хірургія') return 'visit-hirurgiya';
+  if (type === 'вакцинація') return 'visit-vaktsynatsiya';
+  if (type === 'призначення' || type === 'інше') return 'visit-insha';
+  return 'visit-priyom';
+}
+
+function renderAllRecords() {
+  const tbody = document.getElementById('all-records-body');
+  const empty = document.getElementById('all-records-empty');
+  const title = document.querySelector('#panel-all h2');
+  if (!tbody) return;
+
+  normalizeData();
+  if (!Array.isArray(data.records)) data.records = [];
+
+  // Усі прийоми = усі медичні картки (хронологія)
+  const total = data.records.length;
+  if (title) title.textContent = 'Усі прийоми (' + total + ')';
+
+  const search = (document.getElementById('search-all')?.value || '').toLowerCase().trim();
+  let list = data.records.slice().sort((a, b) =>
+    ((b.date || '') + 'T' + (b.time || '00:00')).localeCompare((a.date || '') + 'T' + (a.time || '00:00'))
+  );
+
+  if (search) {
+    list = list.filter(r => {
+      const animal = data.animals.find(an => String(an.id) === String(r.animalId));
+      const owner = animal ? data.owners.find(o => String(o.id) === String(animal.ownerId)) : null;
+      return [animal?.name, owner?.name, r.diagnosis, r.treatment, r.type, r.time, r.date, r.doctorName, r.notes]
+        .some(value => (value || '').toLowerCase().includes(search));
+    });
+  }
+
+  if (!list.length) {
+    tbody.innerHTML = '';
+    if (empty) {
+      empty.classList.remove('hidden');
+      empty.textContent = total ? 'Нічого не знайдено за пошуком' : 'Прийомів (медичних карток) ще немає';
+    }
+    return;
+  }
+  if (empty) empty.classList.add('hidden');
+
+  tbody.innerHTML = list.map(r => {
+    const animal = data.animals.find(an => String(an.id) === String(r.animalId));
+    const owner = animal ? data.owners.find(o => String(o.id) === String(animal.ownerId)) : null;
+    // рахунок: по appointmentId або по тварині+даті
+    let invoice = r.appointmentId
+      ? (data.invoices || []).find(inv => String(inv.appointmentId) === String(r.appointmentId))
+      : null;
+    if (!invoice) {
+      invoice = (data.invoices || []).find(inv =>
+        String(inv.animalId) === String(r.animalId) && inv.date === r.date
+      ) || null;
+    }
+    const payBadge = invoice
+      ? (invoice.status === 'оплачено'
+          ? '<span class="badge badge-paid">Оплачено</span>'
+          : '<span class="badge badge-debt">Очікує оплати</span>')
+      : '<span class="muted">без рахунку</span>';
+    const rowClass = recordRowClass(r.type || 'огляд') + ' record-openable';
+    const shortDiag = (r.diagnosis || '').trim();
+    const diagPreview = shortDiag
+      ? (shortDiag.length > 80 ? shortDiag.slice(0, 80) + '…' : shortDiag)
+      : '—';
+
+    return `<tr class="${rowClass}" onclick="openRecordModal('${r.id}')" title="Відкрити прийом">
+      <td>${esc(formatDate(r.date))}</td>
+      <td><strong>${esc(r.time || '—')}</strong></td>
+      <td>${esc(r.type || 'огляд')}</td>
+      <td>${animal ? esc(animal.name) : '—'}</td>
+      <td class="${owner ? 'clickable owner-cell' : ''}" ${owner ? `onclick="event.stopPropagation(); openOwner('${owner.id}')"` : ''}>${owner ? esc(owner.name) : '—'}</td>
+      <td>${esc(diagPreview)}${r.doctorName ? `<div class="muted" style="font-size:11px">Лікар: ${esc(r.doctorName)}</div>` : ''}<div style="margin-top:4px">${payBadge}</div></td>
+      <td>
+        <button class="btn-primary btn-small" onclick="event.stopPropagation(); openRecordModal('${r.id}')">📝 Відкрити</button>
+        ${invoice
+          ? `<button class="btn-success btn-small" onclick="event.stopPropagation(); openInvoiceModal('${invoice.id}')">💳 Рахунок</button>`
+          : `<button class="btn-success btn-small" onclick="event.stopPropagation(); openPayFromRecord('${r.id}')">💳 Оплата</button>`}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openPayFromRecord(recordId) {
+  const r = (data.records || []).find(x => String(x.id) === String(recordId));
+  if (!r) return;
+  if (r.appointmentId) {
+    openInvoiceForAppointment(r.appointmentId, r.id);
+    return;
+  }
+  currentAnimalId = r.animalId;
+  const animal = data.animals.find(a => String(a.id) === String(r.animalId));
+  currentOwnerId = animal ? animal.ownerId : null;
+  openInvoiceForCurrentAnimal(r.id);
+}
+
+function saveRecordThenOpenInvoice(editId, invoiceId) {
+  const savedId = saveRecord(editId || window._activeRecordEditId || '', { silent: true });
+  if (!savedId) return;
+  showToast('Прийом збережено');
+  setTimeout(() => openInvoiceModal(invoiceId), 50);
+}
+
+// ===================== КАСА ТА ФІНАНСИ =====================
+let activeFinanceTab = 'invoices';
+
+function switchFinanceTab(tab) {
+  activeFinanceTab = tab;
+  document.getElementById('tab-btn-invoices').className = 'tab-btn' + (tab === 'invoices' ? ' active' : '');
+  document.getElementById('tab-btn-pricelist').className = 'tab-btn' + (tab === 'pricelist' ? ' active' : '');
+  document.getElementById('finance-tab-invoices').className = tab === 'invoices' ? '' : 'hidden';
+  document.getElementById('finance-tab-pricelist').className = tab === 'pricelist' ? '' : 'hidden';
+  if (tab === 'invoices') renderInvoices();
+  else renderPriceList();
+}
+
+function renderFinancePanel() {
+  normalizeData();
+  const today = new Date().toISOString().slice(0, 10);
+  
+  let revToday = 0;
+  let cashToday = 0;
+  let cardToday = 0;
+  let debtTotal = 0;
+
+  (data.invoices || []).forEach(inv => {
+    const isToday = inv.date === today;
+    const isPaid = inv.status === 'оплачено';
+    const isDebt = inv.status === 'борг';
+
+    if (isToday && isPaid) {
+      revToday += (inv.totalAmount || 0);
+      if (inv.paymentMethod === 'картка') cardToday += (inv.totalAmount || 0);
+      else cashToday += (inv.totalAmount || 0);
+    }
+
+    if (isDebt) {
+      debtTotal += (inv.totalAmount || 0);
+    }
+  });
+
+  document.getElementById('stat-revenue-today').textContent = revToday.toLocaleString() + ' грн';
+  document.getElementById('stat-cash-today').textContent = cashToday.toLocaleString() + ' грн';
+  document.getElementById('stat-card-today').textContent = cardToday.toLocaleString() + ' грн';
+  document.getElementById('stat-debt-total').textContent = debtTotal.toLocaleString() + ' грн';
+
+  switchFinanceTab(activeFinanceTab);
+}
+
+function setInvoiceStatusFilter(value) {
+  const hid = document.getElementById('filter-invoice-status');
+  if (hid) hid.value = value || '';
+  document.querySelectorAll('.inv-filter-btn').forEach(btn => {
+    const active = (btn.getAttribute('data-filter') || '') === (value || '');
+    btn.className = 'btn-small inv-filter-btn ' + (active ? 'btn-primary' : 'btn-secondary');
+  });
+  renderInvoices();
+}
+
+function renderInvoices() {
+  const tbody = document.getElementById('invoices-body');
+  const empty = document.getElementById('invoices-empty');
+  if (!tbody) return;
+
+  normalizeData();
+  if (!Array.isArray(data.invoices)) data.invoices = [];
+
+  const search = (document.getElementById('search-invoices')?.value || '').toLowerCase().trim();
+  const statusFilter = document.getElementById('filter-invoice-status')?.value || '';
+
+  // нормалізуємо статус: все що не «оплачено» — вважаємо очікує оплати
+  let list = data.invoices.slice().sort((a, b) =>
+    ((b.date || '') + 'T' + (b.createdAt || '')).localeCompare((a.date || '') + 'T' + (a.createdAt || ''))
+  );
+
+  if (statusFilter === 'оплачено') {
+    list = list.filter(inv => inv.status === 'оплачено');
+  } else if (statusFilter === 'борг') {
+    list = list.filter(inv => inv.status !== 'оплачено');
+  }
+
+  if (search) {
+    list = list.filter(inv => {
+      const owner = data.owners.find(o => String(o.id) === String(inv.ownerId));
+      const animal = data.animals.find(a => String(a.id) === String(inv.animalId));
+      return (inv.number || '').toLowerCase().includes(search) ||
+             (owner && (owner.name || '').toLowerCase().includes(search)) ||
+             (animal && (animal.name || '').toLowerCase().includes(search)) ||
+             (inv.paymentMethod || '').toLowerCase().includes(search) ||
+             (inv.doctorName || '').toLowerCase().includes(search);
+    });
+  }
+
+  const totalAll = data.invoices.length;
+  const paidN = data.invoices.filter(i => i.status === 'оплачено').length;
+  const debtN = totalAll - paidN;
+  const countEl = document.getElementById('invoices-count');
+  if (countEl) {
+    countEl.textContent = statusFilter
+      ? `Показано: ${list.length}`
+      : `Усього: ${totalAll} · Оплачено: ${paidN} · Очікує: ${debtN}`;
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    if (empty) {
+      empty.classList.remove('hidden');
+      empty.textContent = totalAll === 0
+        ? 'Рахунків ще немає'
+        : 'Нічого не знайдено за фільтром / пошуком';
+    }
+    return;
+  }
+  if (empty) empty.classList.add('hidden');
+
+  tbody.innerHTML = list.map(inv => {
+    const owner = data.owners.find(o => String(o.id) === String(inv.ownerId));
+    const animal = data.animals.find(a => String(a.id) === String(inv.animalId));
+    const isPaid = inv.status === 'оплачено';
+    const canEdit = !isInvoiceEditLocked(inv);
+    const statusBadge = isPaid
+      ? '<span class="badge badge-paid">Оплачено</span>'
+      : '<span class="badge badge-debt">Очікує оплати</span>';
+    const payText = isPaid ? esc(inv.paymentMethod || '—') : '—';
+
+    return `<tr class="invoice-row" data-invoice-id="${inv.id}">
+      <td><b>${esc(inv.number || '')}</b><div class="muted">${formatDate(inv.date)}</div>${inv.doctorName ? `<div class="muted" style="font-size:11px;margin-top:2px">Лікар: ${esc(inv.doctorName)}</div>` : ''}</td>
+      <td class="clickable owner-cell" ${owner ? `data-owner-id="${inv.ownerId}" onclick="event.stopPropagation(); openOwner('${inv.ownerId}')"` : ''}>${owner ? esc(owner.name) : '—'}</td>
+      <td>${animal ? esc(animal.name) : '—'}</td>
+      <td><strong>${(inv.totalAmount || 0).toLocaleString()} грн</strong></td>
+      <td>${payText}</td>
+      <td>${statusBadge}</td>
+      <td>
+        <button class="btn-print btn-small" onclick="event.stopPropagation(); printInvoice('${inv.id}')">Друк</button>
+        ${!isPaid ? `<button class="btn-success btn-small" onclick="event.stopPropagation(); markInvoicePaid('${inv.id}')">Оплатити</button>` : ''}
+        <button class="btn-secondary btn-small" onclick="event.stopPropagation(); openInvoiceModal('${inv.id}')">${canEdit ? 'Редагувати' : 'Переглянути'}</button>
+        <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteInvoice('${inv.id}')">Видалити</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function markInvoicePaid(id) {
+  const inv = (data.invoices || []).find(i => i.id === id);
+  if (!inv) return;
+  showPaymentMethodPicker(function(method) {
+    if (!method) return;
+    inv.status = 'оплачено';
+    inv.paymentMethod = method;
+    inv.paidAtISO = new Date().toISOString();
+    saveData();
+    renderFinancePanel();
+    if (document.getElementById('panel-owner')?.classList.contains('active') && currentOwnerId === inv.ownerId) renderOwnerCard();
+    if (document.getElementById('panel-animal')?.classList.contains('active') && currentAnimalId === inv.animalId) renderAnimalCard();
+    if (document.getElementById('panel-desktop')?.classList.contains('active')) renderAppointments();
+    if (document.getElementById('panel-all')?.classList.contains('active')) renderAllRecords();
+    showToast('Оплачено (' + method + ')');
+    if (confirm('Оплату збережено. Надрукувати рахунок зараз?')) {
+      printInvoice(inv.id);
+    }
+  });
+}
+
+function deleteInvoice(id) {
+  const inv = (data.invoices || []).find(i => i.id === id);
+  if (!inv) return;
+  if (!confirm('Видалити цей рахунок?')) return;
+  data.invoices = (data.invoices || []).filter(i => i.id !== id);
+  saveData();
+  showToast('Рахунок видалено');
+  // Refresh finance view
+  renderFinancePanel();
+  // If owner panel is open and this invoice belonged to the current owner, refresh owner card
+  if (inv && inv.ownerId && document.getElementById('panel-owner')?.classList.contains('active') && currentOwnerId === inv.ownerId) renderOwnerCard();
+  // If the appointment/all-records panel is open, refresh those too
+  if (document.getElementById('panel-all')?.classList.contains('active')) renderAllRecords();
+  if (inv && inv.animalId && document.getElementById('panel-animal')?.classList.contains('active') && currentAnimalId === inv.animalId) renderAnimalCard();
+}
+
+// ------------------ ПРАЙС-ЛИСТ & ЕКСЕЛЬ ІМПОРТ ------------------
+function renderPriceList() {
+  const tbody = document.getElementById('pricelist-body');
+  const empty = document.getElementById('pricelist-empty');
+  if (!tbody) return;
+
+  const search = (document.getElementById('search-pricelist')?.value || '').toLowerCase().trim();
+  let list = (data.priceList || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+
+  if (search) {
+    list = list.filter(item => item.name.toLowerCase().includes(search) || (item.category || '').toLowerCase().includes(search));
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  tbody.innerHTML = list.map(item => `
+    <tr>
+      <td><strong>${esc(item.name)}</strong></td>
+      <td><span class="badge">${esc(item.category || 'Послуги')}</span></td>
+      <td><strong>${(item.price || 0).toLocaleString()} грн</strong></td>
+      <td>
+        <button class="btn-secondary btn-small" onclick="openPriceItemModal('${item.id}')">Змінити</button>
+        <button class="btn-danger btn-small" onclick="deletePriceItem('${item.id}')">Видалити</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function openPriceItemModal(editId = null) {
+  const item = editId ? (data.priceList || []).find(x => x.id === editId) : null;
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal">
+      <h3>${item ? 'Редагувати послугу/товар' : 'Нова позиція в прайсі'}</h3>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Назва *</label>
+        <input type="text" id="pi-name" value="${esc(item ? item.name : '')}" style="width:100%">
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:1">
+          <label>Ціна, грн *</label>
+          <input type="number" id="pi-price" value="${item ? item.price : ''}" step="1" style="width:100%">
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Категорія</label>
+          <input type="text" id="pi-category" value="${esc(item ? (item.category || 'Послуги') : 'Послуги')}" style="width:100%" placeholder="Послуги / Препарати">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Скасувати</button>
+        <button class="btn-primary" onclick="savePriceItem('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+}
+
+function savePriceItem(editId) {
+  const name = document.getElementById('pi-name').value.trim();
+  const price = parseFloat(document.getElementById('pi-price').value) || 0;
+  const category = document.getElementById('pi-category').value.trim() || 'Послуги';
+
+  if (!name) { alert('Вкажіть назву'); return; }
+
+  if (!data.priceList) data.priceList = [];
+
+  if (editId) {
+    const item = data.priceList.find(x => x.id === editId);
+    if (item) Object.assign(item, { name, price, category });
+  } else {
+    data.priceList.push({ id: uid(), name, price, category });
+  }
+  saveData();
+  closeModal();
+  renderPriceList();
+}
+
+function deletePriceItem(id) {
+  if (!confirm('Видалити цю позицію з прайс-листа?')) return;
+  data.priceList = (data.priceList || []).filter(x => x.id !== id);
+  saveData();
+  renderPriceList();
+}
+
+// ТИМЧАСОВО для тестів — потім прибрати
+function clearAllPriceList() {
+  const n = (data.priceList || []).length;
+  if (!n) { showToast('Прайс уже порожній'); return; }
+  if (!confirm('Видалити ВЕСЬ прайс-лист (' + n + ' позицій)? Це для тестів.')) return;
+  data.priceList = [];
+  saveData();
+  renderPriceList();
+  showToast('Прайс-лист очищено');
+}
+
+// ------------------ ЕКСЕЛЬ ІМПОРТ ПРАЙСУ ------------------
+function handlePriceExcelImport(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      if (typeof XLSX === 'undefined') {
+        alert('Бібліотека Excel ще завантажується. Зачекайте кілька секунд і спробуйте знову.');
+        return;
+      }
+      const dataArr = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(dataArr, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+      if (!rows || rows.length === 0) {
+        alert('Файл Excel порожній');
+        return;
+      }
+
+      let startIdx = 0;
+      const firstRowStr = (rows[0] || []).join(' ').toLowerCase();
+      if (firstRowStr.includes('назва') || firstRowStr.includes('ціна') || firstRowStr.includes('name') || firstRowStr.includes('price')) {
+        startIdx = 1;
+      }
+
+      const importedItems = [];
+      for (let i = startIdx; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || !row[0]) continue;
+        const name = String(row[0]).trim();
+        const price = parseFloat(String(row[1] || '0').replace(',', '.')) || 0;
+        const category = String(row[2] || 'Послуги').trim();
+        if (name) {
+          importedItems.push({ id: uid(), name, price, category });
+        }
+      }
+
+      if (importedItems.length === 0) {
+        alert('Не вдалося знайти позицій. Перевірте, щоб у 1-й колонці була Назва, у 2-й — Ціна.');
+        return;
+      }
+
+      if (confirm(`Знайдено ${importedItems.length} позицій. Додати їх до прайс-листа?`)) {
+        if (!data.priceList) data.priceList = [];
+        data.priceList.push(...importedItems);
+        saveData();
+        renderPriceList();
+        showToast(`Успішно імпортовано ${importedItems.length} позицій з Excel!`);
+      }
+    } catch (err) {
+      alert('Помилка імпорту Excel: ' + err.message);
+    }
+    event.target.value = '';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ------------------ СТВОРЕННЯ / РЕДАГУВАННЯ РАХУНКУ (ЧЕКА) ------------------
+let invoiceItemsPending = [];
+let currentInvoiceAppointmentId = null;
+// Легко змінити за потреби: час для коригування рахунку ПІСЛЯ оплати.
+const INVOICE_EDIT_WINDOW_MINUTES = 15;
+
+function invoicePaidAtMs(invoice) {
+  if (!invoice) return NaN;
+  if (invoice.paidAtISO) {
+    const parsed = new Date(invoice.paidAtISO).getTime();
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return NaN;
+}
+
+function isInvoiceEditLocked(invoice) {
+  if (!invoice || invoice.status !== 'оплачено') return false;
+  const paidMs = invoicePaidAtMs(invoice);
+  // Старі оплачені рахунки не мають часу оплати, тому безпечно залишаються заблокованими.
+  return Number.isNaN(paidMs) || (Date.now() - paidMs) > INVOICE_EDIT_WINDOW_MINUTES * 60 * 1000;
+}
+
+function invoiceEditLockNotice() {
+  return `Коригування доступне лише протягом ${INVOICE_EDIT_WINDOW_MINUTES} хвилин після оплати рахунку.`;
+}
+
+function getInvoiceAdjustments() {
+  const markupEl = document.getElementById('inv-markup-percent');
+  const discountEl = document.getElementById('inv-discount-percent');
+  const markupPercent = Math.max(0, parseFloat(markupEl?.value) || 0);
+  const discountPercent = Math.min(100, Math.max(0, parseFloat(discountEl?.value) || 0));
+  return { markupPercent, discountPercent };
+}
+
+function getRecordTemplateInvoiceItems(record) {
+  return (record?.templateInvoiceItems || []).map(item => ({
+    id: uid(),
+    name: item.name,
+    price: Number(item.price) || 0,
+    qty: Number(item.qty) || 1,
+    sourceRecordId: record.id,
+    sourceTemplateId: item.templateId || null,
+    sourcePriceItemId: item.priceItemId || null
+  }));
+}
+
+function openInvoiceForCurrentAnimal(recordId = null) {
+  openInvoiceModal(null, null, currentAnimalId, currentOwnerId, recordId);
+}
+
+function openInvoiceForAppointment(appointmentId, recordId = null) {
+  const ap = data.appointments.find(a => a.id === appointmentId);
+  if (!ap) { openInvoiceModal(); return; }
+  const existing = (data.invoices || []).find(inv => inv.appointmentId === appointmentId);
+  if (existing) {
+    openInvoiceModal(existing.id);
+  } else {
+    openInvoiceModal(null, ap.id, ap.animalId, ap.ownerId, recordId);
+  }
+}
+
+function openInvoiceModal(editId = null, appointmentId = null, animalId = null, ownerId = null, sourceRecordId = null) {
+  const inv = editId ? (data.invoices || []).find(x => x.id === editId) : null;
+  invoiceItemsPending = inv ? JSON.parse(JSON.stringify(inv.items || [])) : [];
+  currentInvoiceAppointmentId = inv ? (inv.appointmentId || appointmentId || null) : (appointmentId || null);
+  // Рахунок, створений із запису, навмисно починається без позицій.
+  // Жодна послуга не створюється і не додається до прайс-листа автоматично.
+  // Виняток: позиції, явно прив'язані до застосованого медичного шаблону.
+  if (!inv) {
+    const sourceRecord = sourceRecordId
+      ? (data.records || []).find(r => String(r.id) === String(sourceRecordId))
+      : (appointmentId ? (data.records || []).find(r => String(r.appointmentId) === String(appointmentId)) : null);
+    if (sourceRecord) invoiceItemsPending.push(...getRecordTemplateInvoiceItems(sourceRecord));
+  }
+  const invoiceEditable = !inv || !isInvoiceEditLocked(inv);
+
+  const selOwnerId = inv ? inv.ownerId : (ownerId || '');
+  const selAnimalId = inv ? inv.animalId : (animalId || '');
+
+  const ownersOptions = data.owners.map(o =>
+    `<option value="${o.id}" ${selOwnerId === o.id ? 'selected' : ''}>${esc(o.name)}</option>`
+  ).join('');
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal modal-large">
+      <h3>${inv ? (invoiceEditable ? 'Редагувати рахунок № ' : 'Рахунок № ') + esc(inv.number) : 'Новий рахунок (Чек)'}</h3>
+      ${inv && !invoiceEditable ? `<div class="muted" style="margin:-6px 0 12px; color:#a05a00">🔒 ${invoiceEditLockNotice()}</div>` : ''}
+
+      <div class="form-row" style="margin-bottom:12px">
+        <div class="form-group" style="flex:1">
+          <label>Власник</label>
+          <select id="inv-owner" onchange="updateInvoiceAnimalSelect()">
+            <option value="">— Оберіть власника —</option>
+            ${ownersOptions}
+          </select>
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Тварина</label>
+          <select id="inv-animal">
+            <option value="">— спочатку власника —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Дата рахунку</label>
+          <input type="date" id="inv-date" value="${inv ? inv.date : currentDay}">
+        </div>
+      </div>
+
+      <h4 style="margin:14px 0 8px; color:var(--green-dark)">Позиції рахунку</h4>
+
+      <!-- ДОДАВАННЯ З ПРАЙСУ ТА ДОВІЛЬНОГО РЯДКА (ПОКРАЩЕНИЙ UX) -->
+      <div style="margin-bottom:12px">
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:6px">
+          <input type="text" id="inv-price-search" placeholder="🔍 Пошук у прайсі (назва)..." oninput="filterInvoicePriceList()" style="flex:1">
+          <button type="button" class="btn-secondary btn-small" onclick="addCustomItemToInvoice()">+ Довільна позиція</button>
+        </div>
+        <select id="inv-add-price-select" size="6" style="width:100%; min-height:120px" ondblclick="addPriceItemToInvoice()" title="Подвійний клік — додати">
+          <option value="">— подвійний клік по позиції = додати —</option>
+          ${(data.priceList || []).slice().sort((a,b) => a.name.localeCompare(b.name, 'uk')).map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price} грн${p.category ? ' · ' + esc(p.category) : ''}</option>`).join('')}
+        </select>
+        <div class="muted" style="margin-top:4px; font-size:12px">Показано: <span id="inv-price-count">${(data.priceList || []).length}</span> з ${(data.priceList || []).length}</div>
+      </div>
+
+      <table style="margin-bottom:14px">
+        <thead>
+          <tr>
+            <th>Найменування</th>
+            <th style="width:110px">Ціна, грн</th>
+            <th style="width:80px">Кіл-ть</th>
+            <th style="width:110px">Сума</th>
+            <th style="width:40px"></th>
+          </tr>
+        </thead>
+        <tbody id="inv-items-body"></tbody>
+      </table>
+
+      <div class="form-row" style="justify-content:flex-end; gap:12px; margin-bottom:10px">
+        <div class="form-group" style="margin:0; width:150px">
+          <label>Націнка, %</label>
+          <input type="number" id="inv-markup-percent" min="0" step="0.01" value="${inv ? (inv.markupPercent || 0) : 0}" oninput="updateInvoiceTotal()">
+        </div>
+        <div class="form-group" style="margin:0; width:150px">
+          <label>Знижка, %</label>
+          <input type="number" id="inv-discount-percent" min="0" max="100" step="0.01" value="${inv ? (inv.discountPercent || 0) : 0}" oninput="updateInvoiceTotal()">
+        </div>
+      </div>
+
+      <div class="form-row" style="justify-content:flex-end; align-items:center; gap:20px; background:#eff7f4; padding:12px; border-radius:8px">
+        <div style="font-size:14px; color:#555">
+          ${inv && inv.status === 'оплачено'
+            ? '<span class="badge badge-paid">Оплачено</span> · ' + esc(inv.paymentMethod || '')
+            : '<span class="badge badge-debt">Очікує оплати</span>'}
+          ${(inv && inv.doctorName) ? ' · Лікар: ' + esc(inv.doctorName) : (data.doctorName ? ' · Лікар: ' + esc(data.doctorName) : '')}
+        </div>
+        <div style="text-align:right">
+          <div class="muted" style="font-size:13px">Позиції: <span id="inv-subtotal-display">0</span> грн · Націнка: <span id="inv-markup-display">0</span> грн · Знижка: −<span id="inv-discount-display">0</span> грн</div>
+          <div style="font-size:18px"><b>РАЗОМ: <span id="inv-total-display">0</span> грн</b></div>
+        </div>
+      </div>
+      <input type="hidden" id="inv-status" value="${inv && inv.status === 'оплачено' ? 'оплачено' : 'борг'}">
+      <input type="hidden" id="inv-payment-method" value="${inv ? esc(inv.paymentMethod || 'готівка') : 'готівка'}">
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">${inv && inv.status === 'оплачено' && !invoiceEditable ? 'Закрити' : 'Скасувати'}</button>
+        ${inv ? `<button class="btn-print" onclick="printInvoice('${inv.id}')">Друк рахунку</button>` : ''}
+        ${inv && inv.status === 'оплачено' ? (invoiceEditable ? `
+        <button class="btn-primary" onclick="saveInvoice('${editId || ''}', false)">Зберегти зміни</button>` : '') : (!invoiceEditable ? `
+        <button class="btn-success" onclick="markInvoicePaid('${inv.id}')">💳 Оплатити</button>` : `
+        <button class="btn-primary" onclick="saveInvoice('${editId || ''}', false)">Зберегти</button>
+        <button class="btn-success" onclick="saveInvoice('${editId || ''}', true)">💳 Оплатити</button>`)}
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+
+  // Рахунок, заблокований після завершення часу коригування, — лише перегляд.
+  if (inv && !invoiceEditable) {
+    const root = document.getElementById('modal-root');
+    root.querySelectorAll('input, select, textarea').forEach(el => {
+      if (el.type === 'hidden') return;
+      el.disabled = true;
+    });
+    root.querySelectorAll('#inv-items-body button').forEach(button => { button.disabled = true; });
+    const addBlock = root.querySelector('#inv-price-search');
+    if (addBlock && addBlock.parentElement) addBlock.parentElement.style.display = 'none';
+    const priceSel = root.querySelector('#inv-add-price-select');
+    if (priceSel && priceSel.parentElement) {
+      const wrap = priceSel.closest('div[style]') || priceSel.parentElement;
+      if (wrap) wrap.style.display = 'none';
+    }
+  }
+
+  // Визначення функції оновлення списку тварин для вибраного власника
+  window.updateInvoiceAnimalSelect = function(selectedId = null) {
+    const oid = String(document.getElementById('inv-owner').value || '');
+    const animals = data.animals.filter(a => String(a.ownerId) === oid);
+    const html = '<option value="">— оберіть тварину —</option>' +
+      animals.map(a => `<option value="${a.id}" ${String(selectedId || '') === String(a.id) ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+    const anEl = document.getElementById('inv-animal');
+    if (anEl) {
+      anEl.innerHTML = html;
+      if (selectedId) anEl.value = String(selectedId);
+    }
+  };
+
+  // Гарантовано встановити вибір власника як string, потім оновити список тварин
+  try {
+    const ownerSelect = document.getElementById('inv-owner');
+    if (ownerSelect) ownerSelect.value = String(selOwnerId || '');
+  } catch (e) { /* ignore */ }
+
+  updateInvoiceAnimalSelect(selAnimalId);
+  renderInvoiceItems();
+}
+
+function renderInvoiceItems() {
+  const tbody = document.getElementById('inv-items-body');
+  if (!tbody) return;
+
+  tbody.innerHTML = invoiceItemsPending.map((item, idx) => {
+    const sum = (item.price || 0) * (item.qty || 1);
+    return `<tr>
+      <td><input type="text" id="inv-item-name-${idx}" value="${esc(item.name)}" oninput="invoiceItemsPending[${idx}].name=this.value" style="width:100%"></td>
+      <td><input type="number" id="inv-item-price-${idx}" value="${item.price}" oninput="updateInvoiceTotal()" style="width:100%"></td>
+      <td><input type="number" id="inv-item-qty-${idx}" value="${item.qty}" min="1" oninput="updateInvoiceTotal()" style="width:100%"></td>
+      <td><strong id="inv-item-sum-${idx}">${sum.toLocaleString()} грн</strong></td>
+      <td><button type="button" class="btn-danger btn-small" onclick="invoiceItemsPending.splice(${idx},1); renderInvoiceItems(); updateInvoiceTotal();">×</button></td>
+    </tr>`;
+  }).join('');
+
+  if (invoiceItemsPending.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty" style="text-align:center">Позицій ще немає — оберіть з прайсу або додайте довільний рядок</td></tr>';
+  }
+
+  updateInvoiceTotal();
+}
+
+function updateInvoiceTotal() {
+  let subtotal = 0;
+  invoiceItemsPending.forEach((item, idx) => {
+    const priceInput = document.getElementById(`inv-item-price-${idx}`);
+    const qtyInput = document.getElementById(`inv-item-qty-${idx}`);
+    const nameInput = document.getElementById(`inv-item-name-${idx}`);
+
+    if (priceInput) item.price = parseFloat(priceInput.value) || 0;
+    if (qtyInput) item.qty = parseInt(qtyInput.value) || 1;
+    if (nameInput) item.name = nameInput.value;
+
+    const sum = (item.price || 0) * (item.qty || 1);
+    subtotal += sum;
+
+    const sumEl = document.getElementById(`inv-item-sum-${idx}`);
+    if (sumEl) sumEl.textContent = sum.toLocaleString() + ' грн';
+  });
+
+  const { markupPercent, discountPercent } = getInvoiceAdjustments();
+  const markupAmount = subtotal * markupPercent / 100;
+  const amountBeforeDiscount = subtotal + markupAmount;
+  const discountAmount = amountBeforeDiscount * discountPercent / 100;
+  const total = Math.round((amountBeforeDiscount - discountAmount) * 100) / 100;
+  const formatAmount = value => value.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
+  const totalDisplay = document.getElementById('inv-total-display');
+  if (totalDisplay) totalDisplay.textContent = formatAmount(total);
+  const subtotalDisplay = document.getElementById('inv-subtotal-display');
+  if (subtotalDisplay) subtotalDisplay.textContent = formatAmount(subtotal);
+  const markupDisplay = document.getElementById('inv-markup-display');
+  if (markupDisplay) markupDisplay.textContent = formatAmount(markupAmount);
+  const discountDisplay = document.getElementById('inv-discount-display');
+  if (discountDisplay) discountDisplay.textContent = formatAmount(discountAmount);
+  return { subtotalAmount: subtotal, markupPercent, discountPercent, markupAmount, discountAmount, totalAmount: total };
+}
+
+function filterInvoicePriceList() {
+  const q = (document.getElementById('inv-price-search')?.value || '').toLowerCase().trim();
+  const sel = document.getElementById('inv-add-price-select');
+  if (!sel) return;
+  const list = (data.priceList || []).slice().sort((a,b) => a.name.localeCompare(b.name, 'uk'));
+  const filtered = q
+    ? list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q))
+    : list;
+  sel.innerHTML = '<option value="">— подвійний клік по позиції = додати —</option>' +
+    filtered.map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price} грн${p.category ? ' · ' + esc(p.category) : ''}</option>`).join('');
+  const cnt = document.getElementById('inv-price-count');
+  if (cnt) cnt.textContent = filtered.length;
+}
+
+function addPriceItemToInvoice() {
+  const sel = document.getElementById('inv-add-price-select');
+  if (!sel) return;
+
+  // Якщо нічого не обрано (скинули список) — тихо виходимо
+  if (!sel.value) return;
+
+  const p = (data.priceList || []).find(x => x.id === sel.value);
+  if (!p) {
+    alert('Позицію не знайдено. Спробуйте ще раз.');
+    sel.value = '';
+    return;
+  }
+
+  invoiceItemsPending.push({
+    id: uid(),
+    name: p.name,
+    price: p.price,
+    qty: 1
+  });
+  sel.value = '';
+  renderInvoiceItems();
+  showToast('Додано: ' + p.name);
+}
+
+function addCustomItemToInvoice() {
+  invoiceItemsPending.push({
+    id: uid(),
+    name: 'Послуга / Товар',
+    price: 0,
+    qty: 1
+  });
+  renderInvoiceItems();
+}
+
+function saveInvoice(editId, payNow) {
+  if (editId) {
+    const existingInvoice = (data.invoices || []).find(x => x.id === editId);
+    if (existingInvoice && isInvoiceEditLocked(existingInvoice)) {
+      alert(invoiceEditLockNotice());
+      return;
+    }
+  }
+  const totals = updateInvoiceTotal(); // гарантує оновлені дані перед збереженням
+
+  const ownerId = document.getElementById('inv-owner').value;
+  const animalId = document.getElementById('inv-animal').value;
+  const date = document.getElementById('inv-date').value;
+
+  if (invoiceItemsPending.length === 0) {
+    alert('Додайте хоча б одну позицію в рахунок');
+    return;
+  }
+
+  const totalAmount = totals.totalAmount;
+
+  // Якщо натиснули «Оплатити» — спочатку вибір способу оплати
+  if (payNow) {
+    showPaymentMethodPicker(function(method) {
+      if (!method) return;
+      document.getElementById('inv-payment-method').value = method;
+      document.getElementById('inv-status').value = 'оплачено';
+      finalizeSaveInvoice(editId, ownerId, animalId, date, method, 'оплачено', totalAmount, totals.subtotalAmount, totals.markupPercent, totals.discountPercent);
+    });
+    return;
+  }
+
+  // Звичайне збереження — статус «очікує оплати» (борг), спосіб не фіксуємо як оплачений
+  const existing = editId ? (data.invoices || []).find(x => x.id === editId) : null;
+  const status = (existing && existing.status === 'оплачено') ? 'оплачено' : 'борг';
+  const paymentMethod = (existing && existing.status === 'оплачено')
+    ? (existing.paymentMethod || 'готівка')
+    : (document.getElementById('inv-payment-method')?.value || '');
+  finalizeSaveInvoice(editId, ownerId, animalId, date, paymentMethod, status, totalAmount, totals.subtotalAmount, totals.markupPercent, totals.discountPercent);
+}
+
+function showPaymentMethodPicker(callback) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.style.zIndex = '200';
+  overlay.innerHTML = `
+    <div class="modal" style="width:380px; max-width:95%">
+      <h3 style="margin-top:0">Спосіб оплати</h3>
+      <p class="muted" style="margin-bottom:14px">Оберіть, як клієнт оплачує рахунок</p>
+      <div style="display:flex; flex-direction:column; gap:10px">
+        <button class="btn-primary" style="width:100%; padding:12px" data-method="готівка">💵 Готівка</button>
+        <button class="btn-primary" style="width:100%; padding:12px; background:#286fb4" data-method="картка">💳 Картка (термінал)</button>
+        <button class="btn-primary" style="width:100%; padding:12px; background:#5d6d7e" data-method="безготівка">🏦 Безготівковий</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="pay-cancel">Скасувати</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(overlay);
+  overlay.querySelectorAll('[data-method]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const method = btn.getAttribute('data-method');
+      overlay.remove();
+      callback(method);
+    });
+  });
+  overlay.querySelector('#pay-cancel').addEventListener('click', () => {
+    overlay.remove();
+    callback(null);
+  });
+}
+
+function finalizeSaveInvoice(editId, ownerId, animalId, date, paymentMethod, status, totalAmount, subtotalAmount, markupPercent, discountPercent) {
+  if (!data.invoices) data.invoices = [];
+
+  let savedInvoice = null;
+  if (editId) {
+    const inv = data.invoices.find(x => x.id === editId);
+    if (inv) {
+      const wasPaid = inv.status === 'оплачено';
+      Object.assign(inv, {
+        ownerId, animalId, date, paymentMethod, status, totalAmount, subtotalAmount, markupPercent, discountPercent, items: [...invoiceItemsPending]
+      });
+      if (status === 'оплачено' && !wasPaid) inv.paidAtISO = new Date().toISOString();
+      if (!inv.doctorName) inv.doctorName = data.doctorName || '';
+      savedInvoice = inv;
+    }
+  } else {
+    const num = 'ЧК-' + String(data.invoices.length + 1).padStart(4, '0');
+    const newInvoice = {
+      id: uid(),
+      appointmentId: currentInvoiceAppointmentId || null,
+      number: num,
+      date: date || currentDay,
+      createdAt: new Date().toLocaleTimeString().slice(0, 5),
+      createdAtISO: new Date().toISOString(),
+      paidAtISO: status === 'оплачено' ? new Date().toISOString() : null,
+      ownerId,
+      animalId,
+      paymentMethod: paymentMethod || '',
+      status,
+      totalAmount,
+      subtotalAmount,
+      markupPercent,
+      discountPercent,
+      items: [...invoiceItemsPending],
+      doctorName: data.doctorName || ''
+    };
+    data.invoices.push(newInvoice);
+    savedInvoice = newInvoice;
+  }
+
+  saveData();
+  closeModal();
+  renderFinancePanel();
+
+  if (document.getElementById('panel-desktop')?.classList.contains('active')) {
+    renderAppointments();
+  }
+  if (document.getElementById('panel-all')?.classList.contains('active')) {
+    renderAllRecords();
+  }
+  if (document.getElementById('panel-owner')?.classList.contains('active')) {
+    renderOwnerCard();
+  }
+  if (document.getElementById('panel-animal')?.classList.contains('active')) {
+    renderAnimalCard();
+  }
+  if (document.getElementById('panel-finance')?.classList.contains('active') && activeFinanceTab === 'invoices') {
+    renderInvoices();
+  }
+
+  showToast(status === 'оплачено' ? 'Рахунок оплачено' : (editId ? 'Рахунок оновлено' : 'Рахунок збережено (очікує оплати)'));
+  if (status === 'оплачено' && savedInvoice && confirm('Надрукувати рахунок зараз?')) {
+    printInvoice(savedInvoice.id);
+  }
+}
+
+function printInvoice(id) {
+  const inv = (data.invoices || []).find(i => i.id === id);
+  if (!inv) return;
+  const owner = data.owners.find(o => o.id === inv.ownerId);
+  const animal = data.animals.find(a => a.id === inv.animalId);
+
+  const itemsRows = (inv.items || []).map(item => {
+    const sum = (item.price || 0) * (item.qty || 1);
+    return `<tr>
+      <td style="padding:6px 0">${esc(item.name)}</td>
+      <td style="text-align:center">${item.qty}</td>
+      <td style="text-align:right">${item.price} грн</td>
+      <td style="text-align:right"><b>${sum} грн</b></td>
+    </tr>`;
+  }).join('');
+  const subtotalAmount = Number.isFinite(Number(inv.subtotalAmount))
+    ? Number(inv.subtotalAmount)
+    : (inv.items || []).reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
+  const markupPercent = Math.max(0, Number(inv.markupPercent) || 0);
+  const discountPercent = Math.min(100, Math.max(0, Number(inv.discountPercent) || 0));
+  const markupAmount = subtotalAmount * markupPercent / 100;
+  const discountAmount = (subtotalAmount + markupAmount) * discountPercent / 100;
+  const adjustmentsRows = (markupPercent || discountPercent) ? `
+      <div style="margin:0 0 12px auto; width:280px; font-size:14px">
+        <div style="display:flex; justify-content:space-between"><span>Сума позицій:</span><span>${subtotalAmount.toLocaleString()} грн</span></div>
+        ${markupPercent ? `<div style="display:flex; justify-content:space-between"><span>Націнка (${markupPercent}%):</span><span>+${markupAmount.toLocaleString()} грн</span></div>` : ''}
+        ${discountPercent ? `<div style="display:flex; justify-content:space-between"><span>Знижка (${discountPercent}%):</span><span>−${discountAmount.toLocaleString()} грн</span></div>` : ''}
+      </div>` : '';
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; line-height:1.4">
+      <h2 style="text-align:center; margin-bottom: 4px;">РАХУНОК</h2>
+      <p style="text-align:center; color:#555; margin-bottom: 20px;">Ветеринарна клініка</p>
+      
+      <div style="display:flex; justify-content:space-between; margin-bottom:12px">
+        <div><b>№ рахунку:</b> ${esc(inv.number)}</div>
+        <div><b>Дата:</b> ${formatDate(inv.date)} ${esc(inv.createdAt || '')}</div>
+      </div>
+
+      <table style="width:100%; border-collapse:collapse; margin-bottom:16px">
+        <tr><td style="padding:4px 0; width:35%"><b>Клієнт (Власник):</b></td><td>${owner ? esc(owner.name) : '—'}</td></tr>
+        <tr><td style="padding:4px 0"><b>Пацієнт (Тварина):</b></td><td>${animal ? esc(animal.name) : '—'}</td></tr>
+      </table>
+
+      <hr style="margin:12px 0">
+
+      <table style="width:100%; border-collapse:collapse; margin-bottom:16px">
+        <thead>
+          <tr style="border-bottom:1px solid #ccc">
+            <th style="text-align:left; padding:6px 0">Найменування</th>
+            <th style="text-align:center">Кіл-ть</th>
+            <th style="text-align:right">Ціна</th>
+            <th style="text-align:right">Сума</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itemsRows}
+        </tbody>
+      </table>
+
+      <hr style="margin:12px 0">
+
+      ${adjustmentsRows}
+      <div style="display:flex; justify-content:space-between; font-size:18px; margin-bottom:8px">
+        <b>СУМА ДО СПЛАТИ:</b>
+        <b>${(inv.totalAmount || 0).toLocaleString()} грн</b>
+      </div>
+      <div style="display:flex; justify-content:space-between; color:#555">
+        <span>${inv.status === 'оплачено' ? ('Спосіб оплати: ' + esc(inv.paymentMethod || '—')) : 'Спосіб оплати: —'}</span>
+        <span>Статус: <b>${inv.status === 'оплачено' ? 'Оплачено' : 'Очікує оплати'}</b></span>
+      </div>
+
+      <div style="margin-top:40px; text-align:center; color:#777; font-size:13px">
+        Дякуємо, що довіряєте нам здоров'я ваших улюбленців! 🐾
+      </div>
+    </div>`;
+
+  const printArea = document.getElementById('print-area');
+  printArea.innerHTML = html;
+  printArea.classList.remove('hidden');
+  window.print();
+  printArea.classList.add('hidden');
+  printArea.innerHTML = '';
+}
+
+// ===================== ВЛАСНИКИ =====================
+function renderOwners() {
+  const search = (document.getElementById('search-owners')?.value || '').toLowerCase().trim();
+  const tbody = document.getElementById('owners-body');
+  const empty = document.getElementById('owners-empty');
+
+  let list = data.owners;
+  if (search) {
+    list = list.filter(o =>
+      o.name.toLowerCase().includes(search) ||
+      (o.phone || '').includes(search) ||
+      (o.address || '').toLowerCase().includes(search)
+    );
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+    tbody.innerHTML = list.map(o => {
+    const count = data.animals.filter(a => a.ownerId === o.id).length;
+    return `<tr class="owner-row" data-owner-id="${o.id}" role="button" tabindex="0">
+      <td class="clickable">${esc(o.name)}</td>
+      <td>${o.phone ? `<a href="tel:${esc(o.phone)}" style="color:inherit">${esc(o.phone)}</a>` : '—'}</td>
+      <td>${esc(o.address || '—')}</td>
+      <td>${count}</td>
+      <td>
+        <button class="btn-secondary btn-small" onclick="event.stopPropagation(); openOwnerModal('${o.id}')">Змінити</button>
+        <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteOwner('${o.id}')">Видалити</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ===================== СПИСОК ТВАРИН =====================
+function renderAnimalsList() {
+  const search = (document.getElementById('search-animals')?.value || '').toLowerCase().trim();
+  const tbody = document.getElementById('animals-list-body');
+  const empty = document.getElementById('animals-list-empty');
+  if (!tbody) return;
+
+  let list = data.animals;
+  if (search) {
+    list = list.filter(a => {
+      const owner = data.owners.find(o => o.id === a.ownerId);
+      return a.name.toLowerCase().includes(search) ||
+        (a.species || '').toLowerCase().includes(search) ||
+        (a.breed || '').toLowerCase().includes(search) ||
+        (a.chip || '').toLowerCase().includes(search) ||
+        (owner && owner.name.toLowerCase().includes(search));
+    });
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  tbody.innerHTML = list.map(a => {
+    const owner = data.owners.find(o => o.id === a.ownerId);
+    const openAnimal = `openAnimalFromDesktop('${a.id}', '${a.ownerId}')`;
+    return `<tr class="animal-openable" onclick="${openAnimal}" title="Відкрити медичну картку ${esc(a.name)}">
+      <td>${esc(a.name)}</td>
+      <td>${esc(a.species || '')}${a.breed ? ' • ' + esc(a.breed) : ''}</td>
+      <td>${esc(calcAge(a.birthDate))}</td>
+      <td class="clickable owner-cell" ${owner ? `data-owner-id="${a.ownerId}" onclick="event.stopPropagation(); openOwner('${a.ownerId}')"` : ''}>${owner ? esc(owner.name) : '—'}</td>
+      <td>
+        <button class="btn-secondary btn-small" onclick="event.stopPropagation(); ${openAnimal}">Відкрити</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ===================== ШАБЛОНИ =====================
+let pendingTemplatePriceItemIds = [];
+
+function getTemplatePriceItemIds(template) {
+  if (!template) return [];
+  const ids = Array.isArray(template.priceItemIds) ? template.priceItemIds : (template.priceItemId ? [template.priceItemId] : []);
+  return [...new Set(ids.filter(Boolean).map(String))];
+}
+
+function renderTemplates() {
+  const tbody = document.getElementById('templates-body');
+  const empty = document.getElementById('templates-empty');
+  if (!tbody) return;
+
+  const list = data.templates || [];
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  tbody.innerHTML = list.map(t => `
+    <tr>
+      <td><strong>${esc(t.name)}</strong></td>
+      <td>${esc(t.type || '—')}</td>
+      <td>${getTemplatePriceItemIds(t).map(id => (data.priceList || []).find(p => String(p.id) === String(id))).filter(Boolean).map(p => esc(p.name)).join(', ') || '<span class="muted">—</span>'}</td>
+      <td>
+        <button class="btn-secondary btn-small" onclick="openTemplateModal('${t.id}')">Змінити</button>
+        <button class="btn-danger btn-small" onclick="deleteTemplate('${t.id}')">Видалити</button>
+      </td>
+    </tr>`).join('');
+}
+
+function openTemplateModal(editId = null) {
+  const t = editId ? (data.templates || []).find(x => x.id === editId) : null;
+  pendingTemplatePriceItemIds = getTemplatePriceItemIds(t);
+  const priceOptions = (data.priceList || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'uk')).map(p =>
+    `<option value="${p.id}">${esc(p.name)} — ${(p.price || 0).toLocaleString()} грн</option>`
+  ).join('');
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal modal-large">
+      <h3>${t ? 'Редагувати шаблон' : 'Новий шаблон'}</h3>
+      <div class="form-row">
+        <div class="form-group" style="flex:1">
+          <label>Назва *</label>
+          <input type="text" id="tpl-name" value="${t ? t.name : ''}" style="width:100%">
+        </div>
+        <div class="form-group">
+          <label>Тип запису</label>
+          <select id="tpl-type">
+            <option value="огляд" ${t && t.type === 'огляд' ? 'selected' : ''}>огляд</option>
+            <option value="вакцинація" ${t && t.type === 'вакцинація' ? 'selected' : ''}>вакцинація</option>
+            <option value="хірургія" ${t && t.type === 'хірургія' ? 'selected' : ''}>хірургія</option>
+            <option value="аналізи" ${t && t.type === 'аналізи' ? 'selected' : ''}>аналізи</option>
+            <option value="призначення" ${t && t.type === 'призначення' ? 'selected' : ''}>призначення</option>
+            <option value="УЗД" ${t && t.type === 'УЗД' ? 'selected' : ''}>УЗД</option>
+            <option value="інше" ${t && t.type === 'інше' ? 'selected' : ''}>інше</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Послуги / товари для рахунку</label>
+        <div style="display:flex; gap:6px; margin-bottom:6px">
+          <input type="text" id="tpl-price-search" placeholder="🔍 Пошук у прайсі: ЕХО, УЗД…" oninput="filterTemplatePriceList()" style="flex:1">
+          <button type="button" class="btn-secondary btn-small" onclick="clearTemplatePriceSearch()">Очистити</button>
+          <button type="button" class="btn-primary btn-small" onclick="addSelectedPriceItemToTemplate()">+ Додати</button>
+        </div>
+        <select id="tpl-price-item" size="5" style="width:100%; min-height:120px">
+          <option value="">— оберіть позицію зі списку —</option>
+          ${priceOptions}
+        </select>
+        <div class="muted" style="font-size:12px; margin-top:4px">Знайдено: <span id="tpl-price-count">${(data.priceList || []).length}</span> · оберіть позицію та натисніть «Додати».</div>
+        <div id="tpl-selected-price-items" style="margin-top:8px"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Діагноз / скарга</label>
+        <textarea id="tpl-diagnosis">${t ? (t.diagnosis || '') : ''}</textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Лікування / призначення</label>
+        <textarea id="tpl-treatment" class="tall">${t ? (t.treatment || '') : ''}</textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Опис / УЗД / примітки</label>
+        <textarea id="tpl-notes" class="tall">${t ? (t.notes || '') : ''}</textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Скасувати</button>
+        <button class="btn-primary" onclick="saveTemplate('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+  renderTemplateSelectedPriceItems();
+}
+
+function filterTemplatePriceList() {
+  const searchInput = document.getElementById('tpl-price-search');
+  const select = document.getElementById('tpl-price-item');
+  if (!searchInput || !select) return;
+  const query = searchInput.value.toLowerCase().trim();
+  const selectedId = select.value;
+  const list = (data.priceList || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+  const filtered = query
+    ? list.filter(item => (item.name || '').toLowerCase().includes(query) || (item.category || '').toLowerCase().includes(query))
+    : list;
+  select.innerHTML = '<option value="">— оберіть позицію зі списку —</option>' +
+    filtered.map(item => `<option value="${item.id}">${esc(item.name)} — ${(item.price || 0).toLocaleString()} грн${item.category ? ' · ' + esc(item.category) : ''}</option>`).join('');
+  if (filtered.some(item => String(item.id) === String(selectedId))) select.value = selectedId;
+  const count = document.getElementById('tpl-price-count');
+  if (count) count.textContent = filtered.length;
+}
+
+function addSelectedPriceItemToTemplate() {
+  const select = document.getElementById('tpl-price-item');
+  if (!select || !select.value) { alert('Оберіть позицію з прайс-листа'); return; }
+  const id = String(select.value);
+  if (!pendingTemplatePriceItemIds.includes(id)) pendingTemplatePriceItemIds.push(id);
+  renderTemplateSelectedPriceItems();
+}
+
+function removeTemplatePriceItem(index) {
+  pendingTemplatePriceItemIds.splice(index, 1);
+  renderTemplateSelectedPriceItems();
+}
+
+function renderTemplateSelectedPriceItems() {
+  const box = document.getElementById('tpl-selected-price-items');
+  if (!box) return;
+  const selected = pendingTemplatePriceItemIds.map(id => (data.priceList || []).find(item => String(item.id) === String(id))).filter(Boolean);
+  box.innerHTML = selected.length
+    ? `<div class="muted" style="font-size:12px; margin-bottom:4px">Додасться до рахунку:</div>` + selected.map((item, index) =>
+      `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 8px; margin-bottom:4px; background:#eff7f4; border-radius:6px"><span>${esc(item.name)} · <b>${(item.price || 0).toLocaleString()} грн</b></span><button type="button" class="btn-danger btn-small" onclick="removeTemplatePriceItem(${index})">×</button></div>`
+    ).join('')
+    : '<div class="muted" style="font-size:12px">Позицій для автоматичного додавання ще немає.</div>';
+}
+
+function clearTemplatePriceSearch() {
+  const searchInput = document.getElementById('tpl-price-search');
+  if (!searchInput) return;
+  searchInput.value = '';
+  filterTemplatePriceList();
+  searchInput.focus();
+}
+
+function saveTemplate(editId) {
+  const name = document.getElementById('tpl-name').value.trim();
+  if (!name) { alert('Вкажіть назву шаблону'); return; }
+
+  const obj = {
+    name,
+    type: document.getElementById('tpl-type').value,
+    diagnosis: document.getElementById('tpl-diagnosis').value,
+    treatment: document.getElementById('tpl-treatment').value,
+    notes: document.getElementById('tpl-notes').value,
+    priceItemIds: [...pendingTemplatePriceItemIds],
+    // Залишаємо першу позицію для сумісності зі старими шаблонами.
+    priceItemId: pendingTemplatePriceItemIds[0] || null
+  };
+
+  if (!data.templates) data.templates = [];
+
+  if (editId) {
+    const t = data.templates.find(x => x.id === editId);
+    if (t) Object.assign(t, obj);
+  } else {
+    data.templates.push({ id: uid(), ...obj });
+  }
+  saveData();
+  closeModal();
+  renderTemplates();
+}
+
+function deleteTemplate(id) {
+  if (!confirm('Видалити цей шаблон?')) return;
+  data.templates = (data.templates || []).filter(t => t.id !== id);
+  saveData();
+  renderTemplates();
+}
+
+function openOwnerModal(editId = null) {
+  const o = editId ? data.owners.find(x => x.id === editId) : null;
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal">
+      <h3>${o ? 'Редагувати власника' : 'Новий власник'}</h3>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>ПІБ *</label>
+        <input type="text" id="own-name" value="${esc(o ? o.name : '')}" style="width:100%">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Телефон</label>
+        <input type="tel" id="own-phone" value="${esc(o ? (o.phone || '') : '')}" style="width:100%">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Адреса</label>
+        <input type="text" id="own-address" value="${esc(o ? (o.address || '') : '')}" style="width:100%">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Email</label>
+        <input type="email" id="own-email" value="${esc(o ? (o.email || '') : '')}" style="width:100%">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Примітки</label>
+        <textarea id="own-notes">${esc(o ? (o.notes || '') : '')}</textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Скасувати</button>
+        <button class="btn-primary" onclick="saveOwner('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+}
+
+function saveOwner(editId) {
+  const name = document.getElementById('own-name').value.trim();
+  if (!name) { alert('Вкажіть ПІБ'); return; }
+
+  const obj = {
+    name,
+    phone: document.getElementById('own-phone').value.trim(),
+    address: document.getElementById('own-address').value.trim(),
+    email: document.getElementById('own-email').value.trim(),
+    notes: document.getElementById('own-notes').value.trim()
+  };
+
+  if (editId) {
+    const o = data.owners.find(x => x.id === editId);
+    if (o) Object.assign(o, obj);
+    saveData();
+    closeModal();
+    renderOwners();
+    if (String(currentOwnerId) === String(editId)) renderOwnerCard();
+    showToast('Власника оновлено');
+    return;
+  }
+
+  const newId = uid();
+  data.owners.push({ id: newId, ...obj });
+  saveData();
+  closeModal();
+  // одразу відкрити картку щойно створеного власника
+  currentOwnerId = newId;
+  currentAnimalId = null;
+  showPanel('owner');
+  renderOwnerCard();
+  showToast('Власника додано');
+}
+
+function deleteOwner(id) {
+  if (!confirm('Видалити власника та всіх його тварин і записи?')) return;
+  data.animals.filter(a => a.ownerId === id).forEach(a => {
+    data.records = data.records.filter(r => r.animalId !== a.id);
+  });
+  data.animals = data.animals.filter(a => a.ownerId !== id);
+  data.appointments = data.appointments.filter(a => a.ownerId !== id);
+  data.owners = data.owners.filter(o => o.id !== id);
+  saveData();
+  renderOwners();
+  if (currentOwnerId === id) showPanel('owners');
+}
+
+function openOwner(id) {
+  currentOwnerId = id;
+  currentAnimalId = null;
+  showPanel('owner');
+  renderOwnerCard();
+}
+
+function renderOwnerCard() {
+  const o = data.owners.find(x => x.id === currentOwnerId);
+  if (!o) return;
+
+  document.getElementById('owner-info').innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <span role="button" tabindex="0" onclick="openOwnerModal('${o.id}')" style="cursor:pointer; font-size:17px; font-weight:600">${esc(o.name)}</span>
+        <button class="btn-secondary btn-small" onclick="openOwnerModal('${o.id}')">Редагувати</button>
+      </div>
+      <div>Телефон: ${esc(o.phone || '—')}</div>
+      <div>Адреса: ${esc(o.address || '—')}</div>
+      <div>Email: ${esc(o.email || '—')}</div>
+      ${o.notes ? `<div class="muted" style="margin-top:6px">${esc(o.notes)}</div>` : ''}
+    </div>`;
+
+  const animals = data.animals.filter(a => String(a.ownerId) === String(currentOwnerId));
+  const list = document.getElementById('animals-list');
+  if (animals.length === 0) {
+    list.innerHTML = '<div class="empty">Тварин ще немає</div>';
+  } else {
+    list.innerHTML = animals.map(a => `
+      <div class="card animal-card-openable" data-animal-card data-animal-id="${a.id}" data-owner-id="${a.ownerId}" title="Відкрити медичну картку ${esc(a.name)}" role="button" tabindex="0">
+        <div class="card-header">
+          <span style="font-weight:600">${esc(a.name)}</span>
+          <div>
+            <button class="btn-secondary btn-small" onclick="event.stopPropagation(); openAnimalModal('${a.id}')">Змінити</button>
+            <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteAnimal('${a.id}')">Видалити</button>
+          </div>
+        </div>
+        <div class="muted">${esc(a.species || '')} ${a.breed ? '• ' + esc(a.breed) : ''} ${a.sex ? '• ' + esc(a.sex) : ''} ${a.birthDate ? '• ' + esc(calcAge(a.birthDate)) : ''}</div>
+      </div>`).join('');
+  }
+
+  const ownerInvoices = (data.invoices || []).filter(inv => inv.ownerId === currentOwnerId).sort((a, b) => (b.date + 'T' + (b.createdAt || '')).localeCompare(a.date + 'T' + (a.createdAt || '')));
+  const invoicesContainer = document.getElementById('owner-invoices-section');
+  if (invoicesContainer) {
+    const totalAmount = ownerInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    const totalDebt = ownerInvoices.filter(inv => inv.status !== 'оплачено').reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    invoicesContainer.innerHTML = `
+      <h3>Рахунки власника</h3>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px">
+        <div><b>Всього чеків:</b> ${ownerInvoices.length}</div>
+        <div><b>Загальна сума:</b> ${totalAmount.toLocaleString()} грн</div>
+        <div><b>Заборговано:</b> ${totalDebt.toLocaleString()} грн</div>
+      </div>
+      <div style="margin-bottom:10px">
+        <button class="btn-primary" onclick="openInvoiceModal(null, null, null, '${currentOwnerId}')">+ Додати рахунок</button>
+      </div>
+      ${ownerInvoices.length === 0 ? '<div class="empty">Рахунків ще немає</div>' : '<table><thead><tr><th>№</th><th>Дата</th><th>Тварина</th><th>Сума</th><th>Статус</th><th>Прийом</th><th>Мед. запис</th><th>Дії</th></tr></thead><tbody>' + ownerInvoices.map(inv => {
+        const animal = data.animals.find(a => a.id === inv.animalId);
+        const appointment = inv.appointmentId ? data.appointments.find(a => a.id === inv.appointmentId) : null;
+        const record = appointment ? data.records.find(r => r.appointmentId === appointment.id) : null;
+        const invoiceLink = `<button class="btn-secondary btn-small" onclick="event.stopPropagation(); openInvoiceModal('${inv.id}')">Відкрити</button>`;
+        const deleteLink = `<button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteInvoice('${inv.id}')">Видалити</button>`;
+        const recordLink = record ? `<button class="btn-secondary btn-small" onclick="event.stopPropagation(); openRecordModal('${record.id}')">Запис</button>` : '—';
+        return `<tr class="invoice-row" data-invoice-id="${inv.id}" onclick="event.stopPropagation(); openInvoiceModal('${inv.id}')">
+          <td>${esc(inv.number)}</td>
+          <td>${esc(formatDate(inv.date))}</td>
+          <td>${animal ? esc(animal.name) : '—'}</td>
+          <td><strong>${(inv.totalAmount || 0).toLocaleString()} грн</strong></td>
+          <td>${inv.status === 'оплачено' ? '<span class="badge badge-paid">Оплачено</span>' : '<span class="badge badge-debt">Борг</span>'}</td>
+          <td>${appointment ? esc(formatDate(appointment.date)) + ' ' + esc(appointment.time || '') : '—'}</td>
+          <td>${recordLink}</td>
+          <td>${invoiceLink} ${deleteLink}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>'}
+    `;
+  }
+
+  list.querySelectorAll('[data-animal-card]').forEach(card => {
+    const openCard = () => openAnimalFromDesktop(card.dataset.animalId, card.dataset.ownerId);
+    card.addEventListener('click', event => {
+      if (!event.target.closest('button, a, input, select, textarea')) openCard();
+    });
+    card.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCard(); }
+    });
+  });
+
+  // Прийоми цього власника
+  const apBox = document.getElementById('owner-appointments-list');
+  if (apBox) {
+    const ownerAps = (data.appointments || [])
+      .filter(a => String(a.ownerId) === String(currentOwnerId))
+      .sort((a, b) => ((b.date || '') + 'T' + (b.time || '')).localeCompare((a.date || '') + 'T' + (a.time || '')));
+    if (!ownerAps.length) {
+      apBox.innerHTML = '<div class="empty">Прийомів ще немає</div>';
+    } else {
+      apBox.innerHTML = `<table><thead><tr><th>Дата</th><th>Час</th><th>Тварина</th><th>Тип</th><th>Причина</th><th></th></tr></thead><tbody>` +
+        ownerAps.map(a => {
+          const animal = data.animals.find(an => String(an.id) === String(a.animalId));
+          return `<tr>
+            <td>${esc(formatDate(a.date))}</td>
+            <td><strong>${esc(a.time || '—')}</strong></td>
+            <td>${animal ? esc(animal.name) : '—'}</td>
+            <td>${esc(a.visitType || 'прийом')}</td>
+            <td>${esc(a.reason || '—')}</td>
+            <td><button class="btn-secondary btn-small" onclick="editAppointment('${a.id}')">Змінити</button></td>
+          </tr>`;
+        }).join('') + '</tbody></table>';
+    }
+  }
+}
+
+// ===================== ТВАРИНИ =====================
+function openAnimalModal(editId = null) {
+  const a = editId ? data.animals.find(x => x.id === editId) : null;
+  const speciesOptions = orderedSpeciesList().map(s =>
+    `<option value="${esc(s)}" ${a && a.species === s ? 'selected' : ''}>${esc(s)}</option>`
+  ).join('');
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal">
+      <h3>${a ? 'Редагувати тварину' : 'Нова тварина'}</h3>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Кличка *</label>
+        <input type="text" id="an-name" value="${esc(a ? a.name : '')}" style="width:100%">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Вид</label>
+          <div style="display:flex; gap:6px; align-items:center">
+            <select id="an-species" style="min-width:140px">
+              <option value="">— оберіть —</option>
+              ${speciesOptions}
+            </select>
+            <button type="button" class="btn-secondary btn-small" onclick="addNewSpecies()">+ Додати</button>
+            <button type="button" class="btn-danger btn-small" onclick="deleteSpecies()">Видалити</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Порода</label>
+          <input type="text" id="an-breed" value="${esc(a ? (a.breed || '') : '')}">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Стать</label>
+          <select id="an-sex">
+            <option value="">—</option>
+            <option value="самець" ${a && a.sex === 'самець' ? 'selected' : ''}>самець</option>
+            <option value="самка" ${a && a.sex === 'самка' ? 'selected' : ''}>самка</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Вік (років)</label>
+          <input type="number" id="an-age-years" min="0" max="40" step="0.1" placeholder="напр. 3" style="width:100px" oninput="ageToBirthDate()">
+        </div>
+        <div class="form-group">
+          <label>Дата народження</label>
+          <input type="date" id="an-birth" value="${a ? (a.birthDate || '') : ''}" onchange="birthDateToAge()">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Номер чіпа / жетона</label>
+        <input type="text" id="an-chip" value="${esc(a ? (a.chip || '') : '')}" style="width:100%">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Колір / прикмети</label>
+        <input type="text" id="an-color" value="${esc(a ? (a.color || '') : '')}" style="width:100%">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Вакцинація від сказу</label>
+          <input type="date" id="an-rabies" value="${a ? (a.rabiesDate || '') : ''}">
+        </div>
+        <div class="form-group">
+          <label>Вакцинація від інфекційних</label>
+          <input type="date" id="an-infectious" value="${a ? (a.infectiousDate || '') : ''}">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Примітки</label>
+        <textarea id="an-notes">${a ? (a.notes || '') : ''}</textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Скасувати</button>
+        <button class="btn-primary" onclick="saveAnimal('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+  // якщо вже є дата народження — показати вік
+  birthDateToAge();
+}
+
+
+window.apAgeToBirth = function() {
+  const yearsEl = document.getElementById('ap-new-animal-age');
+  const birthEl = document.getElementById('ap-new-animal-birth');
+  if (!yearsEl || !birthEl) return;
+  const years = parseFloat(yearsEl.value);
+  if (isNaN(years) || years < 0) return;
+  const d = new Date();
+  d.setMonth(d.getMonth() - Math.round(years * 12));
+  birthEl.value = d.toISOString().slice(0, 10);
+};
+
+window.apBirthToAge = function() {
+  const yearsEl = document.getElementById('ap-new-animal-age');
+  const birthEl = document.getElementById('ap-new-animal-birth');
+  if (!yearsEl || !birthEl || !birthEl.value) return;
+  const birth = new Date(birthEl.value + 'T12:00:00');
+  const now = new Date();
+  let months = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+  if (now.getDate() < birth.getDate()) months--;
+  if (months < 0) months = 0;
+  yearsEl.value = Math.round((months / 12) * 10) / 10 || '';
+};
+
+window.ageToBirthDate = function() {
+  const yearsEl = document.getElementById('an-age-years');
+  const birthEl = document.getElementById('an-birth');
+  if (!yearsEl || !birthEl) return;
+  const years = parseFloat(yearsEl.value);
+  if (isNaN(years) || years < 0) return;
+  const d = new Date();
+  const months = Math.round(years * 12);
+  d.setMonth(d.getMonth() - months);
+  birthEl.value = d.toISOString().slice(0, 10);
+};
+
+window.birthDateToAge = function() {
+  const yearsEl = document.getElementById('an-age-years');
+  const birthEl = document.getElementById('an-birth');
+  if (!yearsEl || !birthEl || !birthEl.value) return;
+  const birth = new Date(birthEl.value + 'T12:00:00');
+  const now = new Date();
+  let months = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+  if (now.getDate() < birth.getDate()) months--;
+  if (months < 0) months = 0;
+  const y = Math.round((months / 12) * 10) / 10;
+  yearsEl.value = y || '';
+};
+
+function addNewSpecies() {
+  const name = prompt('Введіть новий вид тварини:');
+  if (!name) return;
+  const trimmed = name.trim().toLowerCase();
+  if (!trimmed) return;
+  if (data.speciesList.includes(trimmed)) {
+    alert('Такий вид уже є в списку');
+    return;
+  }
+  data.speciesList.push(trimmed);
+  data.speciesList.sort((a, b) => a.localeCompare(b, 'uk'));
+  saveData();
+
+  const select = document.getElementById('an-species');
+  if (select) {
+    const opt = document.createElement('option');
+    opt.value = trimmed;
+    opt.textContent = trimmed;
+    opt.selected = true;
+    select.appendChild(opt);
+  }
+}
+
+function deleteSpecies() {
+  const select = document.getElementById('an-species');
+  if (!select || !select.value) { alert('Спочатку оберіть вид зі списку'); return; }
+  const val = select.value;
+  const used = data.animals.some(a => a.species === val);
+  const msg = used ? `Вид «${val}» використовується у тварин. Видалити його зі списку вибору?` : `Видалити вид «${val}» зі списку?`;
+  if (!confirm(msg)) return;
+
+  data.speciesList = data.speciesList.filter(s => s !== val);
+  saveData();
+  select.innerHTML = '<option value="">— оберіть —</option>' + orderedSpeciesList().map(s => `<option value="${s}">${s}</option>`).join('');
+}
+
+function saveAnimal(editId) {
+  const name = document.getElementById('an-name').value.trim();
+  if (!name) { alert('Вкажіть кличку'); return; }
+  if (!currentOwnerId && !editId) { alert('Спочатку відкрийте власника'); return; }
+
+  const obj = {
+    name,
+    species: document.getElementById('an-species').value,
+    breed: document.getElementById('an-breed').value.trim(),
+    sex: document.getElementById('an-sex').value,
+    birthDate: document.getElementById('an-birth').value,
+    chip: document.getElementById('an-chip').value.trim(),
+    color: document.getElementById('an-color').value.trim(),
+    rabiesDate: document.getElementById('an-rabies').value,
+    infectiousDate: document.getElementById('an-infectious').value,
+    notes: document.getElementById('an-notes').value.trim()
+  };
+
+  if (editId) {
+    const a = data.animals.find(x => x.id === editId);
+    if (a) Object.assign(a, obj);
+  } else {
+    data.animals.push({ id: uid(), ownerId: currentOwnerId, ...obj });
+  }
+  saveData();
+  closeModal();
+  renderOwnerCard();
+  if (currentAnimalId === editId) renderAnimalCard();
+}
+
+function deleteAnimal(id) {
+  if (!confirm('Видалити тварину та всю її медичну карту?')) return;
+  data.records = data.records.filter(r => r.animalId !== id);
+  data.appointments = data.appointments.filter(a => a.animalId !== id);
+  data.animals = data.animals.filter(a => a.id !== id);
+  saveData();
+  renderOwnerCard();
+  if (currentAnimalId === id) backToOwner();
+}
+
+function openAnimal(id) {
+  currentAnimalId = id;
+  showPanel('animal');
+  renderAnimalCard();
+}
+
+function backToOwner() {
+  currentAnimalId = null;
+  showPanel('owner');
+  renderOwnerCard();
+}
+
+function calcAge(birthDate) {
+  if (!birthDate) return '—';
+  const birth = new Date(birthDate + 'T12:00:00');
+  const now = new Date();
+  let years = now.getFullYear() - birth.getFullYear();
+  let months = now.getMonth() - birth.getMonth();
+  if (months < 0 || (months === 0 && now.getDate() < birth.getDate())) {
+    years--;
+    months += 12;
+  }
+  if (now.getDate() < birth.getDate()) months--;
+  if (months < 0) months = 0;
+
+  if (years <= 0 && months <= 0) return 'менше місяця';
+  if (years <= 0) return months + ' міс.';
+  if (months === 0) return years + ' р.';
+  return years + ' р. ' + months + ' міс.';
+}
+
+function vaccineStatus(dateStr) {
+  if (!dateStr) return '<span style="color:#c0392b">немає даних</span>';
+  const d = new Date(dateStr + 'T12:00:00');
+  const now = new Date();
+  const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
+  const years = (diffDays / 365).toFixed(1);
+  let color = '#2c5f2d';
+  if (diffDays > 365) color = '#e67e22';
+  if (diffDays > 400) color = '#c0392b';
+  return `<span style="color:${color}">${formatDate(dateStr)} (${years} р. тому)</span>`;
+}
+
+function renderAnimalCard() {
+  const a = data.animals.find(x => x.id === currentAnimalId);
+  if (!a) return;
+  const owner = data.owners.find(o => o.id === a.ownerId);
+  renderAnimalNavigation(a, owner);
+
+  document.getElementById('animal-info').innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <strong style="font-size:17px">${esc(a.name)}</strong>
+        <button class="btn-secondary btn-small" onclick="openAnimalModal('${a.id}')">Редагувати</button>
+      </div>
+      <div>Власник: <span class="clickable owner-cell" ${owner ? `data-owner-id="${a.ownerId}" onclick="openOwner('${a.ownerId}')" role="button" tabindex="0"` : ''}>${owner ? esc(owner.name) : '—'}</span></div>
+      <div>${esc(a.species || '')} ${a.breed ? '• ' + esc(a.breed) : ''} ${a.sex ? '• ' + esc(a.sex) : ''}</div>
+      <div><b>Вік:</b> ${esc(calcAge(a.birthDate))}${a.birthDate ? ' <span class="muted">(нар. ' + esc(formatDate(a.birthDate)) + ')</span>' : ''}</div>
+      <div>Чіп / жетон: ${esc(a.chip || '—')}</div>
+      <div>Колір / прикмети: ${esc(a.color || '—')}</div>
+      <div style="margin-top:8px; padding-top:8px; border-top:1px solid #eee">
+        <div><b>Вакцинація від сказу:</b> ${vaccineStatus(a.rabiesDate)}</div>
+        <div><b>Вакцинація від інфекційних:</b> ${vaccineStatus(a.infectiousDate)}</div>
+      </div>
+      ${a.notes ? `<div class="muted" style="margin-top:6px">${esc(a.notes)}</div>` : ''}
+    </div>`;
+
+  const appointments = (data.appointments || [])
+    .filter(a => a.animalId === currentAnimalId)
+    .sort((a, b) => ((a.date || '') + 'T' + (a.time || '')).localeCompare((b.date || '') + 'T' + (b.time || '')));
+  const appointmentsHtml = appointments.length === 0 ?
+    '<div class="empty">Прийомів не знайдено</div>' :
+    `<table>
+      <thead>
+        <tr>
+          <th>Дата / час</th>
+          <th>Тип</th>
+          <th>Причина</th>
+          <th>Чек</th>
+          <th>Мед. запис</th>
+          <th>Дії</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${appointments.map(a => {
+          const invoice = (data.invoices || []).find(inv => inv.appointmentId === a.id);
+          const record = (data.records || []).find(r => r.appointmentId === a.id);
+          const invClick = invoice
+            ? `onclick="event.stopPropagation(); openInvoiceModal('${invoice.id}')" style="cursor:pointer" title="Відкрити рахунок"`
+            : `onclick="event.stopPropagation(); openInvoiceForAppointment('${a.id}')" style="cursor:pointer" title="Створити чек"`;
+          const recClick = record
+            ? `onclick="event.stopPropagation(); openRecordModal('${record.id}')" style="cursor:pointer" title="Відкрити медичний запис"`
+            : `onclick="event.stopPropagation(); openRecordFromAppointment('${a.id}')" style="cursor:pointer" title="Додати медичний запис"`;
+          return `<tr class="${visitRowClass(a.visitType || 'прийом')}">
+            <td>${esc(formatDate(a.date))} ${esc(a.time || '')}<div class="muted" style="font-size:12px; margin-top:2px">${a.doctorName ? 'Лікар: ' + esc(a.doctorName) : ''}</div></td>
+            <td>${esc(a.visitType || 'прийом')}</td>
+            <td>${esc(a.reason || '')}</td>
+            <td ${invClick}>${invoice
+              ? `<span class="clickable" style="font-weight:600; color:var(--green-dark)">${esc(invoice.number)}</span> ${invoice.status === 'оплачено' ? '<span class="badge badge-paid">Оплачено</span>' : '<span class="badge badge-debt">Борг</span>'}`
+              : `<span class="clickable" style="color:var(--green)">+ Створити чек</span>`}</td>
+            <td ${recClick}>${record
+              ? `<span class="clickable" style="font-weight:600; color:var(--green-dark)">Відкрити запис</span>`
+              : `<span class="clickable" style="color:var(--green)">+ Додати запис</span>`}</td>
+            <td>
+              <button class="btn-secondary btn-small" onclick="event.stopPropagation(); editAppointment('${a.id}')">Змінити</button>
+              <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteAppointment('${a.id}')">Видалити</button>
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+
+  document.getElementById('animal-appointments-list').innerHTML = `<div style="margin-bottom:18px">${appointmentsHtml}</div>`;
+
+  // Рахунки цього пацієнта (за animalId — показуються навіть без прив'язки до прийому)
+  const animalInvoices = (data.invoices || [])
+    .filter(inv => inv.animalId === currentAnimalId)
+    .sort((a, b) => (b.date + 'T' + (b.createdAt || '')).localeCompare(a.date + 'T' + (a.createdAt || '')));
+  const invSection = document.getElementById('animal-invoices-section');
+  if (invSection) {
+    const totalAmount = animalInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    const totalDebt = animalInvoices.filter(inv => inv.status !== 'оплачено').reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    invSection.innerHTML = `
+      <h3 style="margin-top:20px">Рахунки пацієнта</h3>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; font-size:14px">
+        <div><b>Всього:</b> ${animalInvoices.length}</div>
+        <div><b>Сума:</b> ${totalAmount.toLocaleString()} грн</div>
+        <div><b>Борг:</b> <span style="color:${totalDebt > 0 ? '#c0392b' : 'inherit'}">${totalDebt.toLocaleString()} грн</span></div>
+      </div>
+      ${animalInvoices.length === 0
+        ? '<div class="empty" style="padding:8px 0">Рахунків ще немає — створіть кнопкою «Створити чек»</div>'
+        : `<table>
+            <thead>
+              <tr>
+                <th>№</th>
+                <th>Дата</th>
+                <th>Сума</th>
+                <th>Оплата</th>
+                <th>Статус</th>
+                <th>Прийом</th>
+                <th>Дії</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${animalInvoices.map(inv => {
+                const ap = inv.appointmentId ? data.appointments.find(x => x.id === inv.appointmentId) : null;
+                return `<tr class="invoice-row" data-invoice-id="${inv.id}">
+                  <td><b>${esc(inv.number)}</b>${inv.doctorName ? `<div class="muted" style="font-size:11px">Лікар: ${esc(inv.doctorName)}</div>` : ''}</td>
+                  <td>${esc(formatDate(inv.date))}</td>
+                  <td><strong>${(inv.totalAmount || 0).toLocaleString()} грн</strong></td>
+                  <td>${inv.status === 'оплачено' ? esc(inv.paymentMethod || '—') : '—'}</td>
+                  <td>${inv.status === 'оплачено' ? '<span class="badge badge-paid">Оплачено</span>' : '<span class="badge badge-debt">Очікує оплати</span>'}</td>
+                  <td>${ap ? esc(formatDate(ap.date)) + ' ' + esc(ap.time || '') : '—'}</td>
+                  <td>
+                    <button class="btn-secondary btn-small" onclick="event.stopPropagation(); openInvoiceModal('${inv.id}')">Відкрити</button>
+                    <button class="btn-print btn-small" onclick="event.stopPropagation(); printInvoice('${inv.id}')">Друк</button>
+                    ${inv.status === 'борг' ? `<button class="btn-success btn-small" onclick="event.stopPropagation(); markInvoicePaid('${inv.id}')">Оплатити</button>` : ''}
+                    <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteInvoice('${inv.id}')">Видалити</button>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`}
+    `;
+  }
+
+  const records = data.records
+    .filter(r => r.animalId === currentAnimalId)
+    .sort((a, b) => (b.date + 'T' + (b.time || '00:00')).localeCompare(a.date + 'T' + (a.time || '00:00')));
+
+  const list = document.getElementById('records-list');
+  const recordsHtml = records.length === 0
+    ? '<div class="empty">Записів у медичній карті ще немає</div>'
+    : records.map(r => {
+      const recordInvoice = getInvoiceForRecord(r) ||
+        (data.invoices || []).find(inv => String(inv.animalId) === String(r.animalId) && inv.date === r.date);
+      const clip = (s, n) => {
+        s = (s || '').replace(/\s+/g, ' ').trim();
+        if (!s) return '';
+        return s.length > n ? s.slice(0, n) + '…' : s;
+      };
+      const diagShort = clip(r.diagnosis, 90);
+      const treatShort = clip(r.treatment, 70);
+      const payHtml = recordInvoice
+        ? `<span class="muted">·</span> <a href="#" onclick="event.stopPropagation(); openInvoiceModal('${recordInvoice.id}')">${esc(recordInvoice.number)}</a>
+           ${(recordInvoice.totalAmount || 0).toLocaleString()} грн
+           ${recordInvoice.status === 'оплачено' ? '<span class="badge badge-paid">Оплачено</span>' : '<span class="badge badge-debt">Борг</span>'}`
+        : '';
+      const filesN = (r.files && r.files.length) ? ` · 📎 ${r.files.length}` : '';
+      const vitals = (r.weight || r.temperature)
+        ? `<span class="muted">${r.weight ? r.weight + ' кг' : ''}${r.weight && r.temperature ? ', ' : ''}${r.temperature ? r.temperature + ' °C' : ''}</span>`
+        : '';
+
+      return `
+      <div class="record record-openable" data-record-card data-record-id="${r.id}" title="Відкрити прийом" role="button" tabindex="0" style="padding:12px 14px">
+        <div class="record-header" style="margin-bottom:4px">
+          <div>
+            <strong>${esc(formatDate(r.date))}${r.time ? ' ' + esc(r.time) : ''}</strong>
+            <span class="badge">${esc(r.type || 'огляд')}</span>
+            ${r.doctorName ? `<span class="muted" style="font-size:12px; margin-left:6px">Лікар: ${esc(r.doctorName)}</span>` : ''}
+            ${payHtml}
+            ${filesN}
+          </div>
+          <div>
+            <button class="btn-secondary btn-small" onclick="event.stopPropagation(); openRecordModal('${r.id}')">Відкрити</button>
+            <button class="btn-print btn-small" onclick="event.stopPropagation(); printSavedRecord('${r.id}')">Друк</button>
+            <button class="btn-danger btn-small" onclick="event.stopPropagation(); deleteRecord('${r.id}')">Видалити</button>
+          </div>
+        </div>
+        ${diagShort ? `<div style="font-size:14px"><b>Діагноз:</b> ${esc(diagShort)}</div>` : ''}
+        ${treatShort ? `<div class="muted" style="font-size:13px; margin-top:2px"><b>Призначення:</b> ${esc(treatShort)}</div>` : ''}
+        ${vitals ? `<div class="muted" style="font-size:12px; margin-top:2px">${vitals}</div>` : ''}
+      </div>`;
+    }).join('');
+
+  list.innerHTML = recordsHtml;
+
+  list.querySelectorAll('[data-record-card]').forEach(card => {
+    const openRecord = () => openRecordModal(card.dataset.recordId);
+    card.addEventListener('click', event => {
+      if (!event.target.closest('button, a, input, select, textarea')) openRecord();
+    });
+    card.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRecord(); }
+    });
+  });
+}
+
+function renderAnimalNavigation(animal, owner) {
+  const box = document.getElementById('animal-navigation');
+  if (!box) return;
+  const siblings = data.animals.filter(a => a.ownerId === animal.ownerId);
+  box.innerHTML = `
+    <div class="patient-path" aria-label="Шлях навігації">
+      <button type="button" onclick="showPanel('owners')">Власники</button><span>›</span>
+      <button type="button" class="owner-cell" data-owner-id="${animal.ownerId}" onclick="openOwner('${animal.ownerId}')">${owner ? esc(owner.name) : 'Власник'}</button><span>›</span>
+      <span class="path-current">${esc(animal.name)}</span>
+    </div>
+    ${siblings.length > 1 ? `<div class="patient-switcher"><span>Тварини власника:</span>${siblings.map(s => `<button type="button" class="${s.id === animal.id ? 'active' : ''}" onclick="openAnimalFromDesktop('${s.id}', '${animal.ownerId}')">${esc(s.name)}</button>`).join('')}</div>` : ''}`;
+}
+
+// ===================== МЕДИЧНІ ЗАПИСИ =====================
+let pendingFiles = [];
+let pendingTemplateInvoiceItems = [];
+
+function openRecordModal(editId = null, appointmentId = null) {
+  const r = editId ? data.records.find(x => x.id === editId) : null;
+  if (!currentAnimalId && !r && appointmentId) {
+    const ap = data.appointments.find(a => a.id === appointmentId);
+    if (ap) {
+      currentOwnerId = ap.ownerId;
+      currentAnimalId = ap.animalId;
+      showPanel('animal');
+      renderAnimalCard();
+    }
+  }
+  pendingFiles = r && r.files ? [...r.files] : [];
+  pendingTemplateInvoiceItems = r && r.templateInvoiceItems ? JSON.parse(JSON.stringify(r.templateInvoiceItems)) : [];
+  const selectedAppointmentId = r ? r.appointmentId : (appointmentId || null);
+  const appointmentsForAnimal = currentAnimalId ? (data.appointments || [])
+    .filter(a => a.animalId === currentAnimalId)
+    .sort((a, b) => ((a.date || '') + 'T' + (a.time || '')).localeCompare((b.date || '') + 'T' + (b.time || ''))) : [];
+  const appointmentOptions = appointmentsForAnimal.map(a => `<option value="${a.id}" ${selectedAppointmentId === a.id ? 'selected' : ''}>${formatDate(a.date)} ${esc(a.time || '')} — ${esc(a.visitType || 'прийом')}</option>`).join('');
+  let linkedInvoice = selectedAppointmentId ? getInvoiceForRecord({ appointmentId: selectedAppointmentId }) : null;
+  if (!linkedInvoice && r) {
+    linkedInvoice = (data.invoices || []).find(i =>
+      String(i.animalId) === String(r.animalId || currentAnimalId) && i.date === r.date
+    ) || null;
+  }
+
+  let payInfoHtml = 'Рахунку ще немає';
+  if (linkedInvoice) {
+    const st = linkedInvoice.status === 'оплачено' ? 'Оплачено' : 'Очікує оплати';
+    payInfoHtml = esc(linkedInvoice.number) + ' · ' + (linkedInvoice.totalAmount || 0).toLocaleString() + ' грн · ' + st;
+  }
+  const recEditArg = editId || '';
+  let payButtonsHtml = '';
+  if (linkedInvoice) {
+    // є рахунок — спочатку збережемо прийом, потім відкриємо рахунок
+    payButtonsHtml = `<button type="button" class="btn-secondary btn-small" onclick="saveRecordThenOpenInvoice('${recEditArg}', '${linkedInvoice.id}')">Відкрити рахунок</button> ` +
+      `<button type="button" class="btn-print btn-small" onclick="printInvoice('${linkedInvoice.id}')">Друк</button> ` +
+      (linkedInvoice.status !== 'оплачено'
+        ? `<button type="button" class="btn-success btn-small" onclick="saveRecordThenPay('${recEditArg}')">Оплатити</button>`
+        : '');
+  } else {
+    // немає рахунку — зберегти прийом і створити оплату
+    payButtonsHtml = `<button type="button" class="btn-success btn-small" onclick="saveRecordThenPay('${recEditArg}')">💳 Створити рахунок</button>`;
+  }
+
+  // Дата: існуючий запис / дата слоту з розкладу / сьогодні (локальна, не currentDay зі стіла)
+  let defaultRecDate = todayLocal();
+  if (r && r.date) {
+    defaultRecDate = r.date;
+  } else if (selectedAppointmentId) {
+    const apForDate = (data.appointments || []).find(a => String(a.id) === String(selectedAppointmentId));
+    if (apForDate && apForDate.date) defaultRecDate = apForDate.date;
+  }
+
+  const defaultRecTime = r && r.time ? r.time : nearestTimeSlot();
+  const timeOptions = TIME_SLOTS.map(t => `<option value="${t}" ${t === defaultRecTime ? 'selected' : ''}>${t}</option>`).join('');
+  const templateOptions = (data.templates || []).map(t => {
+    const priceNames = getTemplatePriceItemIds(t).map(id => (data.priceList || []).find(p => String(p.id) === String(id))).filter(Boolean).map(p => p.name);
+    return `<option value="${t.id}">${esc(t.name)}${priceNames.length ? ' · ' + esc(priceNames.join(', ')) : ''}</option>`;
+  }).join('');
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal modal-large">
+      <h3>${r ? 'Прийом (медична картка)' : 'Новий прийом'}</h3>
+      <div style="background:#eff7f4; border:1px solid #b9dfd1; border-radius:10px; padding:12px 14px; margin-bottom:14px">
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between">
+          <div>
+            <b>Оплата до цього прийому</b>
+            <div class="muted" style="font-size:13px; margin-top:2px">${payInfoHtml}</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">${payButtonsHtml}</div>
+        </div>
+      </div>
+
+      <div class="form-row" style="align-items:flex-end; margin-bottom:12px">
+        <div class="form-group">
+          <label>Дата *</label>
+          <input type="date" id="rec-date" value="${defaultRecDate}">
+        </div>
+        <div class="form-group">
+          <label>Час</label>
+          <select id="rec-time">${timeOptions}</select>
+        </div>
+        <div class="form-group">
+          <label>Тип запису</label>
+          <select id="rec-type">
+            <option value="огляд" ${r && r.type === 'огляд' ? 'selected' : ''}>огляд</option>
+            <option value="вакцинація" ${r && r.type === 'вакцинація' ? 'selected' : ''}>вакцинація</option>
+            <option value="хірургія" ${r && r.type === 'хірургія' ? 'selected' : ''}>хірургія</option>
+            <option value="аналізи" ${r && r.type === 'аналізи' ? 'selected' : ''}>аналізи</option>
+            <option value="призначення" ${r && r.type === 'призначення' ? 'selected' : ''}>призначення</option>
+            <option value="УЗД" ${r && r.type === 'УЗД' ? 'selected' : ''}>УЗД</option>
+            <option value="інше" ${r && r.type === 'інше' ? 'selected' : ''}>інше</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Шаблон</label>
+          <div style="display:flex; gap:6px">
+            <select id="rec-template" style="flex:1">
+              <option value="">— обрати шаблон —</option>
+              ${templateOptions}
+            </select>
+            <button type="button" class="btn-secondary btn-small" onclick="applyTemplate()">Вставити</button>
+          </div>
+          <div id="rec-template-invoice-note" class="muted" style="font-size:12px; margin-top:4px"></div>
+        </div>
+      </div>
+
+      <div class="form-row" style="margin-bottom:12px">
+        <div class="form-group">
+          <label>Вага, кг</label>
+          <input type="text" id="rec-weight" inputmode="decimal" value="${r ? (r.weight || '') : ''}" placeholder="Напр. 4,2" style="width:130px">
+        </div>
+        <div class="form-group">
+          <label>Температура, °C</label>
+          <input type="text" id="rec-temperature" inputmode="decimal" value="${r ? (r.temperature || '') : ''}" placeholder="Напр. 39,1" style="width:150px">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:12px">
+        <label>Діагноз / скарга</label>
+        <textarea id="rec-diagnosis" style="min-height:80px">${r ? (r.diagnosis || '') : ''}</textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label>Лікування / призначення</label>
+        <textarea id="rec-treatment" class="tall">${r ? (r.treatment || '') : ''}</textarea>
+      </div>
+      <input type="hidden" id="rec-appointment" value="${selectedAppointmentId || ''}">
+
+      <div class="form-group" style="margin-bottom:12px">
+        <label>Опис / УЗД / примітки</label>
+        <textarea id="rec-notes" class="tall">${r ? (r.notes || '') : ''}</textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label>Файли (аналізи, фото тощо)</label>
+        <input type="file" id="rec-file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx,.txt" onchange="handleFileSelect(event)">
+        <div class="muted" style="margin-top:4px">Макс. 1.5 МБ на файл</div>
+        <div id="pending-files-list" style="margin-top:8px"></div>
+      </div>
+      <div class="modal-actions" style="align-items:center">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-right:auto;cursor:pointer">
+          <input type="checkbox" id="rec-print-notes"> Друкувати примітки
+        </label>
+        <button class="btn-danger" onclick="closeModal()">Скасувати</button>
+        <button class="btn-print" onclick="printCurrentPrescription('${editId || ''}')">Друк призначення</button>
+        <button class="btn-primary" onclick="saveRecord('${editId || ''}')">Зберегти</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root').appendChild(modal);
+  // позначити, що це модалка медзапису (клік поза = зберегти)
+  window._activeRecordEditId = editId || '';
+  const overlay = modal;
+  overlay.addEventListener('click', function(e) {
+    if (e.target === overlay) {
+      // клік по затемненню — автозбереження і закриття
+      saveRecord(window._activeRecordEditId || '');
+    }
+  });
+  renderPendingFiles();
+  renderTemplateInvoiceItemsNote();
+}
+
+function applyTemplate() {
+  const id = document.getElementById('rec-template').value;
+  if (!id) { alert('Оберіть шаблон'); return; }
+  const t = (data.templates || []).find(x => x.id === id);
+  if (!t) return;
+
+  if (t.type) document.getElementById('rec-type').value = t.type;
+  if (t.diagnosis) document.getElementById('rec-diagnosis').value = t.diagnosis;
+  if (t.treatment) document.getElementById('rec-treatment').value = t.treatment;
+  if (t.notes) document.getElementById('rec-notes').value = t.notes;
+  const priceItems = getTemplatePriceItemIds(t).map(id => (data.priceList || []).find(p => String(p.id) === String(id))).filter(Boolean);
+  const addedNames = [];
+  priceItems.forEach(priceItem => {
+    const alreadyAdded = pendingTemplateInvoiceItems.some(item =>
+      String(item.templateId) === String(t.id) && String(item.priceItemId) === String(priceItem.id)
+    );
+    if (alreadyAdded) return;
+    pendingTemplateInvoiceItems.push({
+      templateId: t.id,
+      priceItemId: priceItem.id,
+      name: priceItem.name,
+      price: Number(priceItem.price) || 0,
+      qty: 1
+    });
+    addedNames.push(priceItem.name);
+  });
+  if (addedNames.length) showToast('Рахунок буде збережено з позиціями: ' + addedNames.join(', '));
+  renderTemplateInvoiceItemsNote();
+}
+
+function renderTemplateInvoiceItemsNote() {
+  const note = document.getElementById('rec-template-invoice-note');
+  if (!note) return;
+  note.textContent = pendingTemplateInvoiceItems.length
+    ? 'Рахунок буде створено / оновлено після збереження: ' + pendingTemplateInvoiceItems.map(item => item.name).join(', ')
+    : '';
+}
+
+function syncRecordTemplateItemsToInvoice(record) {
+  let invoice = record.appointmentId
+    ? (data.invoices || []).find(inv => String(inv.appointmentId) === String(record.appointmentId))
+    : (data.invoices || []).find(inv => String(inv.animalId) === String(record.animalId) && inv.date === record.date);
+  const templateItems = record.templateInvoiceItems || [];
+  if (!templateItems.length) return { added: 0, created: false };
+
+  if (!invoice) {
+    const animal = (data.animals || []).find(a => String(a.id) === String(record.animalId));
+    const items = getRecordTemplateInvoiceItems(record);
+    const subtotalAmount = items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
+    const newInvoice = {
+      id: uid(),
+      appointmentId: record.appointmentId || null,
+      number: 'ЧК-' + String((data.invoices || []).length + 1).padStart(4, '0'),
+      date: record.date || currentDay,
+      createdAt: new Date().toLocaleTimeString().slice(0, 5),
+      createdAtISO: new Date().toISOString(),
+      paidAtISO: null,
+      ownerId: animal ? animal.ownerId : null,
+      animalId: record.animalId,
+      paymentMethod: '',
+      status: 'борг',
+      subtotalAmount,
+      markupPercent: 0,
+      discountPercent: 0,
+      totalAmount: subtotalAmount,
+      items,
+      doctorName: record.doctorName || data.doctorName || ''
+    };
+    if (!Array.isArray(data.invoices)) data.invoices = [];
+    data.invoices.push(newInvoice);
+    return { added: items.length, created: true };
+  }
+  if (isInvoiceEditLocked(invoice)) return { added: 0, created: false };
+
+  let added = 0;
+  (record.templateInvoiceItems || []).forEach(templateItem => {
+    const exists = (invoice.items || []).some(item =>
+      String(item.sourceRecordId) === String(record.id) &&
+      String(item.sourceTemplateId) === String(templateItem.templateId) &&
+      String(item.sourcePriceItemId) === String(templateItem.priceItemId)
+    );
+    if (exists) return;
+    if (!Array.isArray(invoice.items)) invoice.items = [];
+    invoice.items.push({
+      id: uid(), name: templateItem.name, price: Number(templateItem.price) || 0, qty: Number(templateItem.qty) || 1,
+      sourceRecordId: record.id, sourceTemplateId: templateItem.templateId || null, sourcePriceItemId: templateItem.priceItemId || null
+    });
+    added++;
+  });
+
+  if (added) {
+    const subtotalAmount = invoice.items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
+    const markupPercent = Math.max(0, Number(invoice.markupPercent) || 0);
+    const discountPercent = Math.min(100, Math.max(0, Number(invoice.discountPercent) || 0));
+    const amountWithMarkup = subtotalAmount * (1 + markupPercent / 100);
+    invoice.subtotalAmount = subtotalAmount;
+    invoice.totalAmount = Math.round((amountWithMarkup * (1 - discountPercent / 100)) * 100) / 100;
+  }
+  return { added, created: false };
+}
+
+function handleFileSelect(event) {
+  const files = Array.from(event.target.files || []);
+  const MAX_SIZE = 1.5 * 1024 * 1024;
+
+  files.forEach(file => {
+    if (file.size > MAX_SIZE) {
+      alert(`Файл "${file.name}" занадто великий (макс. 1.5 МБ)`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      pendingFiles.push({
+        id: uid(),
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        data: e.target.result
+      });
+      renderPendingFiles();
+      showToast('Додано файл. Не забудьте зробити резервну копію');
+    };
+    reader.readAsDataURL(file);
+  });
+  event.target.value = '';
+}
+
+function renderPendingFiles() {
+  const box = document.getElementById('pending-files-list');
+  if (!box) return;
+  if (pendingFiles.length === 0) {
+    box.innerHTML = '<span class="muted">Файлів ще немає</span>';
+    return;
+  }
+  box.innerHTML = pendingFiles.map((f, i) => `
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:13px">
+      <span>📎 ${esc(f.name)} (${(f.size/1024).toFixed(0)} КБ)</span>
+      <button type="button" class="btn-danger btn-small" onclick="removePendingFile(${i})">×</button>
+    </div>
+  `).join('');
+}
+
+function removePendingFile(index) {
+  pendingFiles.splice(index, 1);
+  renderPendingFiles();
+}
+
+function saveRecord(editId, opts) {
+  opts = opts || {};
+  const date = document.getElementById('rec-date')?.value;
+  if (!date) { alert('Вкажіть дату'); return null; }
+  if (!currentAnimalId && !editId) { alert('Спочатку відкрийте тварину'); return null; }
+
+  const appointmentId = document.getElementById('rec-appointment')?.value || null;
+  const obj = {
+    date,
+    time: document.getElementById('rec-time')?.value || '',
+    type: document.getElementById('rec-type')?.value || 'огляд',
+    weight: (document.getElementById('rec-weight')?.value || '').trim(),
+    temperature: (document.getElementById('rec-temperature')?.value || '').trim(),
+    diagnosis: (document.getElementById('rec-diagnosis')?.value || '').trim(),
+    treatment: (document.getElementById('rec-treatment')?.value || '').trim(),
+    notes: (document.getElementById('rec-notes')?.value || '').trim(),
+    appointmentId: appointmentId || null,
+    files: [...pendingFiles],
+    templateInvoiceItems: JSON.parse(JSON.stringify(pendingTemplateInvoiceItems))
+  };
+
+  let savedId = editId || '';
+  if (editId) {
+    const r = data.records.find(x => String(x.id) === String(editId));
+    if (r) {
+      Object.assign(r, obj);
+      savedId = r.id;
+    }
+  } else {
+    savedId = uid();
+    data.records.push({ id: savedId, animalId: currentAnimalId, doctorName: data.doctorName || '', ...obj });
+  }
+  const savedRecord = data.records.find(x => String(x.id) === String(savedId));
+  const invoiceSync = savedRecord ? syncRecordTemplateItemsToInvoice(savedRecord) : { added: 0, created: false };
+  saveData();
+  window._activeRecordEditId = savedId;
+
+  if (!opts.skipClose) {
+    closeModal();
+    pendingFiles = [];
+    try { renderAnimalCard(); } catch (e) {}
+    try { renderAllRecords(); } catch (e) {}
+    if (!opts.silent) showToast(invoiceSync.created
+      ? `Прийом збережено · рахунок створено (${invoiceSync.added} поз.)`
+      : (invoiceSync.added ? `Прийом збережено · до рахунку додано: ${invoiceSync.added}` : (editId ? 'Прийом оновлено' : 'Прийом збережено')));
+  }
+  return savedId;
+}
+
+/** Зберегти прийом і одразу відкрити оплату (щоб картка не губилась) */
+function saveRecordThenPay(editId) {
+  const savedId = saveRecord(editId || window._activeRecordEditId || '', { silent: true });
+  if (!savedId) return;
+  showToast('Прийом збережено — оформлення оплати');
+  // невелика затримка, щоб модалка прийому встигла закритись
+  setTimeout(() => openPayFromRecord(savedId), 50);
+}
+
+function deleteRecord(id) {
+  if (!confirm('Видалити цей запис?')) return;
+  data.records = data.records.filter(r => r.id !== id);
+  saveData();
+  renderAnimalCard();
+  if (document.getElementById('panel-all')?.classList.contains('active')) renderAllRecords();
+  showToast('Медичний запис видалено');
+}
+
+// ===================== ДРУК =====================
+function printSavedRecord(recordId) {
+  const r = data.records.find(x => x.id === recordId);
+  const a = r ? data.animals.find(x => x.id === r.animalId) : null;
+  if (!r || !a) { alert('Не вдалося знайти медичний запис або картку тварини'); return; }
+  const owner = data.owners.find(o => o.id === a.ownerId);
+  const vitals = r.weight || r.temperature
+    ? `<p><b>Показники:</b>${r.weight ? ' вага ' + r.weight + ' кг' : ''}${r.weight && r.temperature ? ' ·' : ''}${r.temperature ? ' температура ' + r.temperature + ' °C' : ''}</p>`
+    : '';
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:700px;margin:0 auto;line-height:1.45">
+      <h2 style="text-align:center;margin-bottom:5px">Медичний запис</h2>
+      <p style="text-align:center;color:#555;margin-bottom:20px">Ветеринарна клініка</p>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+        <tr><td style="padding:6px 0;width:40%"><b>Власник:</b></td><td>${owner ? esc(owner.name) : '—'}</td></tr>
+        <tr><td style="padding:6px 0"><b>Телефон:</b></td><td>${owner ? esc(owner.phone || '—') : '—'}</td></tr>
+        <tr><td style="padding:6px 0"><b>Тварина:</b></td><td>${esc(a.name)}</td></tr>
+        <tr><td style="padding:6px 0"><b>Вид / порода:</b></td><td>${esc(a.species || '')} ${a.breed ? '• ' + esc(a.breed) : ''}</td></tr>
+        <tr><td style="padding:6px 0"><b>Вік:</b></td><td>${esc(calcAge(a.birthDate))}${a.birthDate ? ' (нар. ' + esc(formatDate(a.birthDate)) + ')' : ''}</td></tr>
+        <tr><td style="padding:6px 0"><b>Чіп / жетон:</b></td><td>${esc(a.chip || '—')}</td></tr>
+      </table>
+      <hr style="margin:20px 0">
+      <p><b>Дата:</b> ${formatDate(r.date)}${r.time ? ' ' + r.time : ''}</p>
+      <p><b>Тип:</b> ${esc(r.type || 'огляд')}</p>
+      ${vitals}
+      ${r.diagnosis ? `<p><b>Діагноз / скарга:</b><br>${esc(r.diagnosis).replace(/\n/g, '<br>')}</p>` : ''}
+      ${r.treatment ? `<p><b>Призначення / лікування:</b><br>${esc(r.treatment).replace(/\n/g, '<br>')}</p>` : ''}
+      ${r.notes ? `<p><b>Примітки:</b><br>${esc(r.notes).replace(/\n/g, '<br>')}</p>` : ''}
+      <div style="margin-top:40px;display:flex;justify-content:space-between"><div>Дата друку: ${formatDate(new Date().toISOString().slice(0,10))}</div><div>Лікар: ${esc(data.doctorName || '_______________')}</div><div>Підпис: _______________</div></div>
+    </div>`;
+  const printArea = document.getElementById('print-area');
+  printArea.innerHTML = html;
+  printArea.classList.remove('hidden');
+  window.print();
+  printArea.classList.add('hidden');
+  printArea.innerHTML = '';
+}
+
+function printCurrentPrescription() {
+  const a = data.animals.find(x => x.id === currentAnimalId);
+  if (!a) { alert('Спочатку відкрийте тварину'); return; }
+  const owner = data.owners.find(o => o.id === a.ownerId);
+
+  const dateEl = document.getElementById('rec-date');
+  const timeEl = document.getElementById('rec-time');
+  const typeEl = document.getElementById('rec-type');
+  const diagEl = document.getElementById('rec-diagnosis');
+  const treatEl = document.getElementById('rec-treatment');
+  const notesEl = document.getElementById('rec-notes');
+  const weightEl = document.getElementById('rec-weight');
+  const tempEl = document.getElementById('rec-temperature');
+
+  if (!dateEl) { alert('Форма запису не відкрита'); return; }
+
+  const recDate = dateEl.value;
+  const recTime = timeEl ? timeEl.value : '';
+  const recType = typeEl ? typeEl.value : '';
+  const diagnosis = diagEl ? diagEl.value.trim() : '';
+  const treatment = treatEl ? treatEl.value.trim() : '';
+  const notes = notesEl ? notesEl.value.trim() : '';
+  const weight = weightEl ? weightEl.value.trim() : '';
+  const temperature = tempEl ? tempEl.value.trim() : '';
+  const printNotes = document.getElementById('rec-print-notes')?.checked;
+
+  let html = `
+    <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto;">
+      <h2 style="text-align:center; margin-bottom: 5px;">Картка призначення</h2>
+      <p style="text-align:center; color:#555; margin-bottom: 20px;">Ветеринарна клініка</p>
+      
+      <table style="width:100%; border-collapse: collapse; margin-bottom: 20px;">
+        <tr><td style="padding:6px 0; width:40%"><b>Власник:</b></td><td>${owner ? esc(owner.name) : '—'}</td></tr>
+        <tr><td style="padding:6px 0"><b>Телефон:</b></td><td>${owner ? esc(owner.phone || '—') : '—'}</td></tr>
+        <tr><td style="padding:6px 0"><b>Тварина:</b></td><td>${esc(a.name)}</td></tr>
+        <tr><td style="padding:6px 0"><b>Вид / порода:</b></td><td>${esc(a.species || '')} ${a.breed ? '• ' + esc(a.breed) : ''}</td></tr>
+        <tr><td style="padding:6px 0"><b>Вік:</b></td><td>${esc(calcAge(a.birthDate))}${a.birthDate ? ' (нар. ' + esc(formatDate(a.birthDate)) + ')' : ''}</td></tr>
+        <tr><td style="padding:6px 0"><b>Чіп / жетон:</b></td><td>${esc(a.chip || '—')}</td></tr>
+      </table>
+
+      <hr style="margin: 20px 0;">
+      <h3 style="margin-bottom: 10px;">Призначення</h3>
+      <p><b>Дата:</b> ${recDate ? formatDate(recDate) : '—'}${recTime ? ' ' + recTime : ''}</p>
+      <p><b>Тип:</b> ${esc(recType || '—')}</p>
+      ${(weight || temperature) ? `<p><b>Показники:</b>${weight ? ' вага ' + esc(weight) + ' кг' : ''}${weight && temperature ? ' ·' : ''}${temperature ? ' температура ' + esc(temperature) + ' °C' : ''}</p>` : ''}
+      ${diagnosis ? `<p><b>Діагноз / скарга:</b><br>${esc(diagnosis).replace(/\n/g, '<br>')}</p>` : ''}
+      ${treatment ? `<p><b>Призначення / лікування:</b><br>${esc(treatment).replace(/\n/g, '<br>')}</p>` : ''}
+      ${(printNotes && notes) ? `<p><b>Примітки:</b><br>${esc(notes).replace(/\n/g, '<br>')}</p>` : ''}
+      <div style="margin-top: 40px; display: flex; justify-content: space-between;">
+        <div></div>
+        <div>Лікар: ${esc(data.doctorName || '_______________')}</div>
+        <div>Підпис: _______________</div>
+      </div>
+    </div>`;
+
+  const printArea = document.getElementById('print-area');
+  printArea.innerHTML = html;
+  printArea.classList.remove('hidden');
+  window.print();
+  printArea.classList.add('hidden');
+  printArea.innerHTML = '';
+}
+
+// ===================== ДОПОМІЖНІ =====================
+function closeModal() {
+  document.getElementById('modal-root').innerHTML = '';
+  pendingFiles = [];
+  currentInvoiceAppointmentId = null;
+  window._activeRecordEditId = null;
+}
+
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape' && document.querySelector('#modal-root .modal-overlay')) {
+    if (window._activeRecordEditId !== null && window._activeRecordEditId !== undefined && document.getElementById('rec-date')) {
+      saveRecord(window._activeRecordEditId || '');
+    } else {
+      closeModal();
+    }
+  }
+});
+
+function todayLocal() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+function setDoctorName() {
+  const name = prompt('ПІБ лікаря:', data.doctorName || '');
+  if (name === null) return;
+  data.doctorName = name.trim();
+  saveData();
+  updateDoctorDisplay();
+}
+
+function updateDoctorDisplay() {
+  const el = document.getElementById('doctor-name-display');
+  if (!el) return;
+  el.textContent = data.doctorName || '— натисніть, щоб вказати ПІБ —';
+}
+
+function exportData() {
+  const payload = { version: 1, exportedAt: new Date().toISOString(), data: data };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `vet-clinic-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importData() { document.getElementById('import-file').click(); }
+
+function handleImportFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      const imported = parsed.data ? parsed.data : parsed;
+      if (!imported.owners || !imported.animals) { alert('Це не схоже на файл даних клініки'); return; }
+      if (!confirm('Завантажити дані з файлу? Поточні дані в браузері буде замінено.')) { event.target.value = ''; return; }
+
+      data = {
+        owners: imported.owners || [],
+        animals: imported.animals || [],
+        records: imported.records || [],
+        appointments: imported.appointments || [],
+        speciesList: imported.speciesList || data.speciesList,
+        templates: imported.templates || [],
+        priceList: imported.priceList || [],
+        invoices: imported.invoices || [],
+        doctorName: imported.doctorName || data.doctorName || ''
+      };
+      data.records.forEach(r => { if (!r.files) r.files = []; });
+      saveData();
+      currentOwnerId = null;
+      currentAnimalId = null;
+      updateDoctorDisplay();
+      showPanel('owners');
+      renderOwners();
+      alert('Дані успішно завантажено');
+    } catch (err) { alert('Помилка читання файлу: ' + err.message); }
+    event.target.value = '';
+  };
+  reader.readAsText(file);
+}
+
+function sanitizeFilename(name) { return name.replace(/[/\\?%*:|"<>]/g, '_').replace(/\s+/g, '_'); }
+
+async function exportToFolder() {
+  if (!window.showDirectoryPicker) {
+    if (confirm('Ваш браузер не підтримує прямого запису у папку. Завантажити резервну копію JSON?')) exportData();
+    return;
+  }
+  try {
+    const dirHandle = await window.showDirectoryPicker();
+    const subDirName = `vet-clinic-backup-${new Date().toISOString().slice(0,10)}`;
+    const targetDir = await dirHandle.getDirectoryHandle(subDirName, { create: true });
+    const manifest = { version: 1, exportedAt: new Date().toISOString(), data: JSON.parse(JSON.stringify(data)) };
+
+    for (const rec of manifest.data.records || []) {
+      if (!Array.isArray(rec.files) || rec.files.length === 0) { rec.files = []; continue; }
+      const newFilesMeta = [];
+      for (const f of rec.files) {
+        if (!f || !f.data) { newFilesMeta.push({ id: f.id, name: f.name, type: f.type, size: f.size, savedAs: null }); continue; }
+        const safeName = sanitizeFilename(`${rec.date || 'rec'}_${f.name}`);
+        const fileHandle = await targetDir.getFileHandle(safeName, { create: true });
+        const writable = await fileHandle.createWritable();
+        const parts = f.data.split(',');
+        let bytes;
+        if (parts.length === 2 && parts[0].indexOf('base64') !== -1) {
+          const binary = atob(parts[1]);
+          const u8 = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) u8[i] = binary.charCodeAt(i);
+          bytes = u8;
+        } else {
+          bytes = new TextEncoder().encode(f.data);
+        }
+        await writable.write(bytes);
+        await writable.close();
+        newFilesMeta.push({ id: f.id, name: f.name, type: f.type, size: f.size, savedAs: safeName });
+      }
+      rec.files = newFilesMeta;
+    }
+    const manifestHandle = await targetDir.getFileHandle('manifest.json', { create: true });
+    const mw = await manifestHandle.createWritable();
+    await mw.write(JSON.stringify(manifest, null, 2));
+    await mw.close();
+    showToast('Експортовано у папку: ' + subDirName);
+  } catch (err) { console.error(err); showToast('Не вдалося експортувати у папку', true); }
+}
+
+// Ініціалізація
+// Делегований обробник для кліків по полю власника (елементи з атрибутом data-owner-id)
+document.addEventListener('click', function(e) {
+  try {
+    const el = e.target.closest && e.target.closest('[data-owner-id]');
+    if (!el) return;
+    const id = el.getAttribute('data-owner-id');
+    if (!id) return;
+    e.stopPropagation();
+    if (e.preventDefault) e.preventDefault();
+    openOwner(id);
+  } catch (err) {
+    console.error('owner click handler error', err);
+  }
+});
+
+// Делегований обробник для кліків по карткам тварин у картці власника
+document.addEventListener('click', function(e) {
+  try {
+    const card = e.target.closest && e.target.closest('[data-animal-card]');
+    if (!card) return;
+    // Не відкривати картку, якщо клік був по кнопці/посиланню/полі вводу
+    if (e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+    const aid = card.getAttribute('data-animal-id');
+    const oid = card.getAttribute('data-owner-id');
+    if (!aid) return;
+    e.stopPropagation();
+    openAnimalFromDesktop(aid, oid);
+  } catch (err) { console.error('animal card click handler error', err); }
+});
+
+// Делегований обробник для кліків по рядках рахунків (data-invoice-id)
+document.addEventListener('click', function(e) {
+  try {
+    const row = e.target.closest && e.target.closest('[data-invoice-id]');
+    if (!row) return;
+    // Якщо клік на кнопку/посилання/інпут — нехай обробляють ці елементи
+    if (e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+    const id = row.getAttribute('data-invoice-id');
+    if (!id) return;
+    e.stopPropagation();
+    openInvoiceModal(id);
+  } catch (err) { console.error('invoice row click handler error', err); }
+});
+
+// Клавіатурна підтримка: Enter / Space на фокусованій картці
+document.addEventListener('keydown', function(e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = document.activeElement;
+  if (!el) return;
+  if (!el.matches || !el.matches('[data-animal-card]')) return;
+  e.preventDefault();
+  const aid = el.getAttribute('data-animal-id');
+  const oid = el.getAttribute('data-owner-id');
+  if (aid) openAnimalFromDesktop(aid, oid);
+});
+
+async function initApp() {
+  checkStorage();
+  await loadData();
+  updateDoctorDisplay();
+  updateDayLabel();
+  renderAppointments();
+}
+
+initApp();
+</script>
+</body>
+</html>
