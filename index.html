@@ -868,8 +868,30 @@ function prepareDataForFolderExport() {
   return copy;
 }
 
+function dataTimestampMs(obj, fallbackIso) {
+  if (obj && obj.updatedAt) {
+    const t = Date.parse(obj.updatedAt);
+    if (!Number.isNaN(t)) return t;
+  }
+  if (fallbackIso) {
+    const t = Date.parse(fallbackIso);
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+}
+
+async function pushDataToCloud(copy) {
+  const payload = {
+    id: CLOUD_ROW_ID,
+    data: copy,
+    updated_at: (copy && copy.updatedAt) || new Date().toISOString()
+  };
+  const { error } = await supabaseClient.from('vet_clinic').upsert(payload);
+  if (error) throw error;
+}
+
 async function loadData() {
-  // Локальна копія залишається резервом на випадок проблеми з мережею.
+  // Локальна копія — не лише «запас», а повноцінне джерело, якщо вона свіжіша за хмару.
   let localData = null;
   if (storageAvailable) {
     try {
@@ -888,16 +910,32 @@ async function loadData() {
     if (error) throw error;
 
     if (row && row.data) {
-      data = row.data;
-      normalizeData();
-      cloudReady = true;
+      const cloudTs = dataTimestampMs(row.data, row.updated_at);
+      const localTs = dataTimestampMs(localData);
+      // Якщо локальні дані новіші (хмара не встигла / впала при збереженні) — беремо їх і піднімаємо в хмару
+      if (localData && typeof localData === 'object' && localTs > cloudTs) {
+        data = localData;
+        normalizeData();
+        if (!data.updatedAt) data.updatedAt = new Date(localTs).toISOString();
+        cloudReady = true;
+        try {
+          await pushDataToCloud(prepareDataForStorage());
+          showToast('☁️ Відновлено свіжіші дані з цього пристрою в хмару');
+        } catch (upErr) {
+          console.error('Supabase resync error:', upErr);
+          showToast('⚠️ Локальні дані новіші, але в хмару не вдалося записати', true);
+        }
+      } else {
+        data = row.data;
+        normalizeData();
+        cloudReady = true;
+      }
     } else {
       // Перший запуск: переносимо існуючу локальну базу у хмару.
       if (localData && typeof localData === 'object') data = localData;
       normalizeData();
-      const payload = { id: CLOUD_ROW_ID, data: prepareDataForStorage(), updated_at: new Date().toISOString() };
-      const { error: upsertError } = await supabaseClient.from('vet_clinic').upsert(payload);
-      if (upsertError) throw upsertError;
+      if (!data.updatedAt) data.updatedAt = new Date().toISOString();
+      await pushDataToCloud(prepareDataForStorage());
       cloudReady = true;
       showToast('☁️ Дані підключено до спільної бази');
     }
@@ -909,46 +947,54 @@ async function loadData() {
     showToast('⚠️ Хмарна база недоступна — працюємо з локальною копією', true);
   }
 
-  // Оновлюємо локальний кеш після завантаження.
+  // Синхронізуємо локальний кеш із обраним джерелом.
   if (storageAvailable) {
     try { localStorage.setItem('vetClinicData', JSON.stringify(prepareDataForStorage())); }
-    catch (e) { console.warn('Не вдалося оновити локальний кеш:', e); }
+    catch (e) {
+      console.warn('Не вдалося оновити локальний кеш:', e);
+      showToast('⚠️ Локальне сховище переповнене — зробіть резервну копію, приберіть великі файли', true);
+    }
   }
 }
 
 function saveData() {
+  data.updatedAt = new Date().toISOString();
   const copy = prepareDataForStorage();
 
-  // Локальний кеш — додатковий резерв.
+  // Локальне збереження — обов'язкове; якщо впало — користувач має знати.
+  let localOk = false;
   if (storageAvailable) {
     try {
       localStorage.setItem('vetClinicData', JSON.stringify(copy));
+      localOk = true;
     } catch (e) {
-      console.warn('Помилка локального кешу:', e);
+      console.error('Помилка локального збереження:', e);
+      showToast('⚠️ Не збережено локально (сховище браузера переповнене або заблоковане)', true);
     }
+  } else {
+    showToast('⚠️ Локальне сховище недоступне в цьому браузері', true);
   }
 
-  if (!cloudReady) return;
+  if (!cloudReady) {
+    if (localOk) {
+      // локально є — спробуємо знову підключити хмару наступного разу
+    }
+    return;
+  }
 
-  // Послідовна черга записів, щоб швидкі зміни не перезаписувалися у неправильному порядку.
+  // Послідовна черга: кожен save несе свій знімок даних.
   cloudSaveQueue = cloudSaveQueue.then(async () => {
-    const { error } = await supabaseClient
-      .from('vet_clinic')
-      .upsert({
-        id: CLOUD_ROW_ID,
-        data: copy,
-        updated_at: new Date().toISOString()
-      });
-
-    if (error) {
-      console.error('Supabase save error:', error);
-      cloudReady = false;
-      showToast('⚠️ Не вдалося зберегти зміни у хмарі', true);
+    try {
+      await pushDataToCloud(copy);
+      cloudReady = true;
+    } catch (err) {
+      console.error('Supabase save error:', err);
+      // Не вимикаємо cloudReady назавжди — наступні спроби ще можливі
+      showToast('⚠️ Не вдалося зберегти зміни у хмарі (локальна копія є)', true);
+      throw err;
     }
   }).catch(err => {
     console.error('Supabase save queue error:', err);
-    cloudReady = false;
-    showToast('⚠️ Помилка збереження у хмарі', true);
   });
 }
 
